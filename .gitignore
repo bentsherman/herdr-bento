@@ -1,0 +1,19 @@
+# Only the bento layout, its mods, keys and scripts are tracked; the rest of this folder is Herdr's (app files,
+# shipped mods, state).
+/*
+!/.gitignore
+!/README.md
+!/docs/
+!/keys.json
+!/bin/
+!/layouts/
+/layouts/*
+!/layouts/bento.json
+!/mods/
+/mods/*
+!/mods/bento-*/
+
+# Generated or local
+*.error
+*.d.ts
+__pycache__/

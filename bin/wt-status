@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# List every git worktree of the repos under ~/projects: branch, dirty files,
+# unpushed commits (on no remote branch), last commit date, PR state (--pr), and layout problems.
+# Layout: worktrees of ~/projects/<org>/<repo> live at ~/worktrees/<org>/<repo>/<branch>.
+# ~/projects/playground is scratch space and is not scanned.
+#
+# usage: wt-status [--pr] [--json] [--all] [repo-filter]
+#   --pr         look up each branch's latest PR with gh (one GraphQL call)
+#   --json       print {repos: [{repo, path, slug, default_branch, worktrees: [...]}], orphans: [...]}
+#   --all        include repos whose only checkout is the primary clone (implied by --json or a filter)
+#   repo-filter  substring match on the repo path, e.g. nf-sqldb
+set -uo pipefail
+
+ROOT=$HOME/projects
+WT_ROOT=$HOME/worktrees
+pr=0 json=0 all=0 filter=""
+for a in "$@"; do
+  case $a in
+    --pr) pr=1 ;;
+    --json) json=1; all=1 ;;
+    --all) all=1 ;;
+    -*) echo "unknown option $a" >&2; exit 2 ;;
+    *) filter=$a; all=1 ;;
+  esac
+done
+
+# One JSON object per worktree.
+scan() {
+  find "$ROOT" -mindepth 3 -maxdepth 3 -name .git -type d -not -path "$ROOT/playground/*" 2>/dev/null | sort | while read -r gitdir; do
+    repo=$(dirname "$gitdir")
+    rel=${repo#"$ROOT"/}
+    [ -n "$filter" ] && [[ "$rel" != *"$filter"* ]] && continue
+    [ $all = 0 ] && [ "$(git -C "$repo" worktree list | wc -l)" -le 1 ] && continue
+    slug=$(git -C "$repo" remote get-url origin 2>/dev/null | sed -nE 's#.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#p')
+    def=$(git -C "$repo" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null); def=${def#origin/}
+    git -C "$repo" worktree list --porcelain | awk '
+      /^worktree /{w=substr($0,10); b=""; p=""}
+      /^branch /{b=$2; sub("refs/heads/","",b)}
+      /^prunable/{p="prunable"}
+      /^$/{print w "\t" b "\t" p; w=""}
+      END{if (w) print w "\t" b "\t" p}' | while IFS=$'\t' read -r wt br prunable; do
+      flags=()
+      primary=false
+      if [ "$wt" = "$repo" ]; then
+        name="(main)"; primary=true
+      elif [[ "$wt" = "$WT_ROOT/$rel/"* ]]; then
+        name=${wt#"$WT_ROOT/$rel/"}
+        [ -n "$br" ] && [ "$name" != "${br//\//-}" ] && flags+=("NAME!=BRANCH")
+      else
+        name=${wt/#"$HOME"/\~}; flags+=("OFF-LAYOUT")
+      fi
+      missing=false dirty=0 date="" ahead=""
+      if [ -n "$prunable" ] || [ ! -d "$wt" ]; then
+        missing=true
+      else
+        dirty=$(git -C "$wt" status --porcelain 2>/dev/null | wc -l)
+        date=$(git -C "$wt" log -1 --format=%cs 2>/dev/null)
+        # Commits on no remote branch (the upstream is often origin/master, so @{u}..HEAD overcounts).
+        ahead=$(git -C "$wt" rev-list --count HEAD --not --remotes 2>/dev/null)
+      fi
+      jq -nc --arg repo "$rel" --arg rpath "$repo" --arg slug "$slug" --arg def "$def" \
+        --arg name "$name" --arg path "$wt" --argjson primary $primary --arg branch "$br" \
+        --argjson missing $missing --argjson dirty "$dirty" --arg date "$date" --arg ahead "$ahead" \
+        --args 'def opt: if . == "" then null else . end;
+          {repo: $repo, repo_path: $rpath, slug: ($slug | opt), default_branch: ($def | opt), name: $name, path: $path,
+          primary: $primary, branch: ($branch | opt), missing: $missing, dirty: $dirty, date: ($date | opt),
+          ahead: ($ahead | opt | if . then tonumber else null end), flags: $ARGS.positional, pr: null}' "${flags[@]}"
+    done
+  done
+}
+
+rows=$(scan | jq -s .)
+
+# Latest PR for each branch (skipping default branches), all repos in one query.
+if [ $pr = 1 ]; then
+  query=$(jq -r '
+    [.[] | select(.slug and .branch and .branch != .default_branch and .branch != "main" and .branch != "master")]
+    | group_by(.slug) | to_entries
+    | map("r\(.key): repository(owner: \(.value[0].slug | split("/")[0] | tojson), name: \(.value[0].slug | split("/")[1] | tojson)) { "
+        + ([.value[].branch] | unique | to_entries
+           | map("b\(.key): pullRequests(headRefName: \(.value | tojson), first: 1, states: [OPEN, MERGED, CLOSED], orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number state isDraft url headRefName headRefOid } }")
+           | join(" "))
+        + " nameWithOwner }")
+    | if length == 0 then "" else "query { " + join(" ") + " }" end' <<<"$rows")
+  if [ -n "$query" ]; then
+    found=$(gh api graphql -f query="$query" 2>/dev/null \
+      | jq -c '[.data // {} | .[] | select(.) | .nameWithOwner as $s | to_entries[] | select(.key != "nameWithOwner")
+          | .value.nodes[0] | select(.) | {slug: ($s | ascii_downcase), branch: .headRefName, pr: {number, state, draft: .isDraft, url, head: .headRefOid}}]' 2>/dev/null)
+    [ -n "$found" ] && rows=$(jq --argjson f "$found" '
+      ($f | map({key: "\(.slug)\t\(.branch)", value: .pr}) | from_entries) as $m
+      | map(.pr = (if .slug and .branch then $m["\(.slug | ascii_downcase)\t\(.branch)"] else null end))' <<<"$rows")
+  fi
+fi
+
+# Checkouts under ~/worktrees whose repo no longer tracks them
+orphans='[]'
+if [ -z "$filter" ] && [ -d "$WT_ROOT" ]; then
+  orphans=$(find "$WT_ROOT" -name .git -type f 2>/dev/null | while read -r f; do
+    gd=$(sed -n 's/^gitdir: //p' "$f")
+    [ -d "$gd" ] || jq -nc --arg p "$(dirname "$f")" --arg g "$gd" '{path: $p, gitdir: $g}'
+  done | jq -s .)
+fi
+
+out=$(jq --argjson orphans "$orphans" '{repos: (group_by(.repo) | map({repo: .[0].repo, path: .[0].repo_path, slug: .[0].slug,
+  default_branch: .[0].default_branch, worktrees: map(del(.repo, .repo_path, .slug, .default_branch))})), orphans: $orphans}' <<<"$rows")
+
+if [ $json = 1 ]; then printf '%s\n' "$out"; exit 0; fi
+
+jq -r --arg home "$HOME" '
+  (.repos[] | "\n\u001b[1m\(.repo)\u001b[0m", (.worktrees[] | [.name, (.branch // "(detached)"), (.missing | tostring), (.date // ""),
+    (.dirty | tostring), (.ahead // "-" | tostring), (if .pr then "#\(.pr.number) \(.pr.state)" else "" end),
+    (.flags | map(" " + .) | join(""))] | "  \(@tsv)")),
+  (.orphans[] | "\n\u001b[1mORPHAN\u001b[0m \(.path | sub("^" + $home; "~")) (gitdir \(.gitdir) missing; git worktree repair or delete)")' <<<"$out" \
+| while IFS= read -r line; do
+  if [[ "$line" == "  "* ]]; then
+    IFS=$'\t' read -r name br missing date dirty ahead prs flags <<<"${line#  }"
+    if [ "$missing" = true ]; then printf '  %-34s %-34s MISSING (git worktree prune)\n' "$name" "$br"
+    else printf '  %-34s %-34s %s dirty=%-3s unpushed=%-3s %s%s\n' "$name" "$br" "$date" "$dirty" "$ahead" "$prs" "$flags"; fi
+  else printf '%s\n' "$line"; fi
+done
+exit 0

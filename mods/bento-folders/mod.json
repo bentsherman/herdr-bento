@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Folder links",
+  "link_handlers": [{ "kind": "file", "pattern": "." }]
+}

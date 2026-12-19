@@ -1,0 +1,45 @@
+# Bento
+
+A [Herdr App](https://herdr.dev) layout for running many Claude Code agents in parallel and keeping only the ones that need you in view. Herdr App 0.1.21 on Linux.
+
+## What you get
+
+- **Inbox sidebar.** Agents grouped into Pinned, Needs you, Working and Idle, then folded Snoozed and Settled sections. Each row shows the agent's PR (`org/repo#N`) or its folder. Hover a row to open it in Zed, pin it, snooze it (next working day, or next Monday) or settle it. The header has a space picker and Clean up (settled tabs and idle shells).
+- **Settle puts Claude to sleep.** Settling an idle Claude Code session exits it, and opening it again resumes the conversation in the same folder. Settled tabs close after 24 hours.
+- **Switcher.** With the sidebar hidden, `ctrl-tab` opens the Inbox as a modal: hold ctrl, tap tab, and release to switch.
+- **New session** (`ctrl-alt-n`). A prompt box with an agent picker, a folder picker with recents and, for a repo under `~/projects`, an optional branch that starts Claude in a new worktree (`claude --worktree`).
+- **Panels** that replace the terminals while open:
+  - **PRs** (`ctrl-alt-p`): pull requests waiting for your review, and your own with changes requested. Click one for a Markdown preview with its conversation.
+  - **Worktrees** (`ctrl-alt-w`): every clone and worktree with branch, changes, unpushed commits and PR. Remove one, clean up merged ones, open it in Zed or start a session there.
+  - **Usage** (`ctrl-alt-u`): Claude plan limits and reset times.
+- **Links.** Ctrl-click a `.md` path in a terminal to preview it in a pane beside it. Ctrl-click a folder to open its project in Zed.
+- **Status bar.** CPU, memory and disk use.
+- **Zen** (`ctrl-alt-z`). Hides the sidebar, top bar and status bar.
+
+## Keys
+
+| Key | Does |
+|---|---|
+| `ctrl-alt-n` | New session |
+| `ctrl-tab` / `ctrl-shift-tab` (also `ctrl-pagedown`/`ctrl-pageup`, `alt-down`/`alt-up`) | Next / previous agent in Inbox order; the switcher when the sidebar is hidden |
+| `ctrl-alt-s` | Settle or unsettle the tab in view |
+| `ctrl-alt-r` | Clean up |
+| `ctrl-alt-o` | Open the focused pane's project in Zed |
+| `ctrl-alt-p` / `ctrl-alt-w` / `ctrl-alt-u` | PRs / Worktrees / Usage panel |
+| `ctrl-alt-z` | Zen |
+| `ctrl-shift-b` | Show or hide the sidebar (Herdr's) |
+| `ctrl-shift-z` | Zoom the focused pane (Herdr's) |
+
+## Assumptions
+
+Bento is built around one person's setup:
+
+- Repos at `~/projects/<org>/<repo>` and worktrees at `~/worktrees/<org>/<repo>/<branch>`. Sessions start in `~/projects/playground` by default.
+- Claude Code with a WorktreeCreate hook that creates worktrees at that path (for New session's branch field).
+- `gh` (authenticated), `jq`, `python3`, `git` and [Zed](https://zed.dev) on `PATH`. `bin/wt-status` and `bin/wt-prune` must be on `PATH` for the Worktrees panel.
+
+## Install
+
+This repo is a Herdr config folder: `layouts/bento.json`, `mods/bento-*`, `keys.json` and `bin/`. Copy them into `~/.config/herdr-app` (merging `keys.json` into yours), link the `bin/` scripts onto your `PATH`, and switch to the layout with `ctrl-shift-l`.
+
+Implementation notes are in [docs/internals.md](docs/internals.md), and every piece of saved state is listed in [docs/storage.md](docs/storage.md).

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Remove finished worktrees under ~/worktrees, keeping their branches.
+# A worktree is finished when its branch's latest PR is MERGED or CLOSED, or when
+# it is named issue-<N> / pr-<N> and that GitHub issue or PR is closed.
+# It is kept if it has uncommitted changes or a
+# detached HEAD that no branch, remote, or tag contains.
+#
+# usage: wt-prune [--dry-run] [--json] [repo-filter]
+#   --json  print wt-status --json --pr, with each ~/worktrees entry given
+#           prune: {finished, why, done_by, result} (result: removed | failed | null)
+set -uo pipefail
+
+WT_ROOT=$HOME/worktrees
+dry=0 json=0 filter=""
+for a in "$@"; do
+  case $a in
+    --dry-run) dry=1 ;;
+    --json) json=1 ;;
+    -*) echo "unknown option $a" >&2; exit 2 ;;
+    *) filter=$a ;;
+  esac
+done
+
+if [ $dry = 0 ]; then
+  for g in $(find "$HOME/projects" -mindepth 3 -maxdepth 3 -name .git -type d -not -path "$HOME/projects/playground/*" 2>/dev/null); do
+    r=$(dirname "$g"); [ -n "$filter" ] && [[ "${r#"$HOME/projects/"}" != *"$filter"* ]] && continue
+    git -C "$r" worktree prune
+  done
+fi
+
+status=$(wt-status --json --pr ${filter:+"$filter"})
+
+# Issue/PR states for issue-<N> / pr-<N> worktrees, one GraphQL call.
+tickets='{}'
+query=$(jq -r --arg wt "$WT_ROOT/" '[.repos[] | select(.slug) | .slug as $s
+    | .worktrees[] | select(.path | startswith($wt)) | .name | capture("^(issue|pr)-(?<n>[0-9]+)$") | {s: $s, n: .n}]
+  | group_by(.s) | to_entries
+  | map("r\(.key): repository(owner: \(.value[0].s | split("/")[0] | tojson), name: \(.value[0].s | split("/")[1] | tojson)) { nameWithOwner "
+      + (.value | map(.n) | unique | map("i\(.): issueOrPullRequest(number: \(.)) { ... on Issue { state } ... on PullRequest { state } }") | join(" ")) + " }")
+  | if length == 0 then "" else "query { " + join(" ") + " }" end' <<<"$status")
+if [ -n "$query" ]; then
+  tickets=$(gh api graphql -f query="$query" 2>/dev/null | jq -c '[.data // {} | .[] | select(.) | (.nameWithOwner | ascii_downcase) as $s
+    | to_entries[] | select(.key != "nameWithOwner") | {key: "\($s)#\(.key[1:])", value: (.value.state // "UNKNOWN")}] | from_entries' 2>/dev/null || echo '{}')
+fi
+
+verdicts=$(jq -r --arg wt "$WT_ROOT/" '.repos[] | . as $r | .worktrees[] | select(.path | startswith($wt + $r.repo + "/")) | select(.missing | not)
+  | [$r.repo, $r.path, ($r.slug // "" | ascii_downcase), .name, .path, (.branch // ""), (.dirty | tostring),
+     (.pr.number // "" | tostring), (.pr.state // ""), (.pr.head // "")] | @tsv' <<<"$status" \
+| while IFS=$'\t' read -r rel repo slug name wt br dirty n st oid; do
+  why="" done_by="" result=""
+  if [ "$dirty" -gt 0 ]; then why="uncommitted changes"
+  elif [ -z "$br" ] && [ -n "$(git -C "$wt" rev-list -1 HEAD --not --branches --remotes --tags 2>/dev/null)" ]; then why="detached commits on no branch"
+  fi
+  if [ -z "$why" ] && [ -n "$br" ] && { [ "$st" = MERGED ] || [ "$st" = CLOSED ]; }; then
+    # Branch names get reused, so the PR must contain everything in the worktree
+    git -C "$repo" cat-file -e "$oid" 2>/dev/null || git -C "$repo" fetch -q --no-write-fetch-head origin "pull/$n/head" 2>/dev/null
+    if git -C "$wt" merge-base --is-ancestor HEAD "$oid" 2>/dev/null; then done_by="PR #$n $st"
+    else why="commits beyond PR #$n ($st)"; fi
+  fi
+  if [ -z "$done_by$why" ] && [[ "$name" =~ ^(issue|pr)-([0-9]+)$ ]]; then
+    t=$(jq -r --arg k "$slug#${BASH_REMATCH[2]}" '.[$k] // "UNKNOWN"' <<<"$tickets")
+    [[ $t = CLOSED || $t = MERGED ]] && done_by="#${BASH_REMATCH[2]} $t"
+  fi
+  [ -z "$done_by$why" ] && why="not finished"
+  if [ -n "$done_by" ] && [ $dry = 0 ]; then
+    if git -C "$repo" worktree remove "$wt" 2>/dev/null; then result=removed; else result=failed; why="git worktree remove failed (untracked files?)"; fi
+  fi
+  jq -nc --arg rel "$rel" --arg name "$name" --arg path "$wt" --arg br "$br" --arg why "$why" --arg by "$done_by" --arg res "$result" \
+    'def opt: if . == "" then null else . end;
+     {repo: $rel, name: $name, path: $path, branch: ($br | opt), finished: ($by != ""), why: ($why | opt), done_by: ($by | opt), result: ($res | opt)}'
+done | jq -s .)
+
+if [ $json = 1 ]; then
+  jq --argjson v "$verdicts" '($v | map({key: .path, value: {finished, why, done_by, result}}) | from_entries) as $m
+    | .repos |= map(.worktrees |= map(if $m[.path] then .prune = $m[.path] else . end))' <<<"$status"
+  exit 0
+fi
+
+jq -r --argjson dry $dry 'group_by(.repo)[] | "\n\u001b[1m\(.[0].repo)\u001b[0m", (.[] |
+  if .result == "removed" then "  removed \(.name) (\(.done_by))\(if .branch then ", branch \(.branch) kept" else "" end)"
+  elif .finished and $dry == 1 then "  would remove \(.name) (\(.done_by))"
+  else "  kept    \(.name): \(.why)" end)' <<<"$verdicts"
+exit 0

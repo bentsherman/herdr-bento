@@ -1,0 +1,57 @@
+# Bento internals
+
+What a maintainer would get wrong without being told. Saved state is in [storage.md](storage.md); Herdr's API is in `~/.config/herdr-app/AGENTS.md`, `herdr.d.ts` and `gpui-kit.d.ts`.
+
+## Layout (`layouts/bento.json`)
+
+A `layout.clone` of Herdr's `main` (0.1.21). It still names the shipped `sheet-side` (sidebar footer), `sheet-pane`, `files` and `changes`, so those keep getting Herdr's updates.
+
+- `root` row: `sidebar` column (`bento-top`, `bento-inbox`, `sheet-side` foot), `work` column (`bento-tabs`, `work-body`, `work-bottom` with `bento-stats`), and `bento-keys`.
+- **`bento-keys` must stay a 0px block directly in `root`.** It is the invisible `bento-inbox` copy (`part: "keys"`) that receives every `layout:bento` key command. Mod commands only reach shown copies, and hidden blocks don't render, so anywhere that can be hidden (sidebar, Zen) would turn the keys off.
+- `panel` (PRs, Worktrees, Usage in the `panel-body` stack) is `{"weight": 1}`. `bento-tabs` hides `main` while a panel shows, so a panel replaces the terminals rather than splitting with them. Switching tabs or clicking an Inbox row closes it.
+- `link_handlers`: `bento-reports` (Markdown files), then `bento-folders` (folders).
+
+## Clones of shipped mods
+
+- `bento-tabs` is `sheet-tabs` with three changes: no tab element, overflow chips or + button; no window buttons; `enabled = ["review", "worktrees", "usage"]` for the panel buttons (Files and Changes are left out). A Herdr update means re-cloning `sheet-tabs` and redoing these.
+- `bento-top` is new, but its `sidebar.js` is a copy of `sheet-side`'s, as is `bento-tabs/sidebar.js`.
+- Mods can't import from each other, so `projectRoot()` exists in both `bento-inbox/util.js` and `bento-folders/link.js`. Change both.
+
+## bento-inbox
+
+One mod, several roles by `props.part`: the sidebar list (default `inbox`), `keys`, `cleanup` (dialog), `session` (New session dialog), `switcher` (dialog).
+
+- Rows come from `agents()` filtered to agents with a pane. Order: Pinned (Herdr's `terminal.pin`; the mod only keeps the order), then Needs you (blocked, done), Working, Idle by `since`. `setAgentOrder` publishes it.
+- Next/previous use the Inbox's own order, not `agent.next`: Herdr appends agents missing from `setAgentOrder`, so `agent.next` would reach settled ones, and focusing a settled tab unsettles it.
+- A row's second line is the PR for the pane's live `cwd` and `branch` (`gh pr view`, skipped on main/master/detached; re-run when the branch changes or after 5 min). The pane `cwd` follows an agent into a worktree; `hc get`'s `cwd` is the shell's and doesn't.
+- Snooze is hide-only and ends at its time, or when the agent needs you, is pinned, settled or gone. It must not exit the agent, or "wakes when it needs you" can't happen.
+- Settle (`sleep.js`) exits idle/done Claude Code agents with `hc send <t> /exit`, after reading the session id from `~/.claude/sessions/<pid>.json`. It only does this when the terminal is a shell wrapper (`bash -ic '"$@"; exec "$0" -i'`, how `tab.new {argv}` starts them), so the pane survives as a shell. The Inbox copy polls every 2 s and resumes a sleeper whose tab is no longer settled with `cd <cwd> && claude [kept flags] --resume <id>`, but only if the shell is at its prompt. `claude --resume <id>` finds the session from any folder.
+- Clean up: "at its prompt" is `hc get <t> --json` with `foreground.pid == pid`. `closeStale()` (keys copy, every 10 min) closes tabs settled and unchanged for 24 h, never the tab in view or a space's last tab.
+- Switcher: the keys copy opens it when `sidebar` is hidden. The dialog has no close hook, so it heartbeats into shared state and `step()` treats a heartbeat older than 2 s as closed. It switches on ctrl release (`on_modifiers_changed`).
+- New session: `tab.new {space, folder, argv, task, focus: false}` in the playground space (found by folder, else by name). The branch field shows only for Claude Code and a folder under `~/projects/<org>/<repo>`. If `~/worktrees/<org>/<repo>/<branch>` exists the session starts there; otherwise `claude --worktree <branch>` runs in the repo and the user's WorktreeCreate hook makes it. Start the session before `closeOverlay`, since closing ends the dialog's pending callbacks.
+
+## Panels
+
+- Hidden blocks don't render and can't receive commands, so PRs and Worktrees refresh from `render(cx)` when shown and the last attempt is over 2 min old. Use `cx.timer.after(0, …)`: `cx.spawn` runs its body immediately, still inside render, where `cx.notify()` throws. There is no background refresh; the refresh button sets the last attempt to 0.
+- PRs (`bento-reviews`): two `gh search prs` (review requested from me, not teams; my PRs with changes requested) and one GraphQL call that drops PRs whose blocking reviewer was re-requested. PRs not updated in 365 days are hidden. `preview.js` builds the Markdown preview from `gh pr view`; HTML is stripped because `TextView.markdown` doesn't render it.
+- Worktrees (`bento-worktrees`): runs `wt-prune --dry-run --json` with `~/.local/bin` on `PATH`. A worktree is finished when its branch's latest PR is merged or closed and contains the worktree's `HEAD`, which also covers squash merges.
+- Usage (`bento-usage`): `probe.py` starts a promptless `claude -p` with stream-json, no session persistence, MCP or hooks, and sends the experimental `get_usage` control request; there is no model call. `--bare` can't be used because it skips OAuth.
+
+## Links
+
+- `bento-reports`: any existing `.md`, tried as given, from the terminal's folder, then from `~/projects/playground`. One Report pane per tab; there is no command to change a pane's props, so the shown file is a tab -> path map in shared state.
+- `bento-folders`: matches every file link and passes on anything that isn't a local directory. Zed opens the project root (`projectRoot`), not the subfolder.
+
+## Zen and the status bar
+
+- Zen hides `sidebar`, `tabs` and `work-bottom`, saving which ones it hid; pressing again shows exactly those. It leaves splits alone; `pane.zoom` is the one-pane view.
+- `bento-stats` reads `/proc` and `df -Pk /` in one `sh` call every 5 s while `window().visible`. CPU is the delta between two reads.
+
+## Herdr quirks
+
+- `herdr-app check` only loads a mod: a missing method (`line_clamp`), a missing `fs` function (there is no `fs.stat`) or a bad icon path only fails at run time. Check `mods/<name>/*.error` and look at a screenshot.
+- `fs/promises` has readFile, writeFile, readdir, exists, unlink, rmdir and mkdir, and nothing else.
+- Every `setShared` re-renders every mod. Write only on change.
+- `TextView.markdown` renders headings and `**bold**` at normal weight; there's no style option for it.
+- The runtime's `toLocaleString` ignores options, so dates are formatted by hand.
+- In a popup inside a dialog, `anchor("bottom_left")` opens upward and gets cut off; use `top_left`.
