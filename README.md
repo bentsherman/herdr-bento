@@ -9,6 +9,7 @@ A [Herdr App](https://herdr.dev) layout for running many Claude Code agents in p
 - **Switcher.** With the sidebar hidden, `ctrl-tab` opens the Inbox as a modal: hold ctrl, tap tab, and release to switch.
 - **New session** (`ctrl-alt-n`). A prompt box with an agent picker, a folder picker with recents and, for a repo under `~/projects`, an optional branch that starts Claude in a new worktree (`claude --worktree`).
 - **Panels** that replace the terminals while open:
+  - **Automations** (`ctrl-alt-a`): saved sessions (prompt, agent, folder, branch) you start with one click, e.g. a weekly digest or a review queue.
   - **PRs** (`ctrl-alt-p`): pull requests waiting for your review, and your own with changes requested. Click one for a Markdown preview with its conversation.
   - **Worktrees** (`ctrl-alt-w`): every clone and worktree with branch, changes, unpushed commits and PR. Remove one, clean up merged ones, open it in Zed or start a session there.
   - **Usage** (`ctrl-alt-u`): Claude plan limits and reset times.
@@ -25,7 +26,7 @@ A [Herdr App](https://herdr.dev) layout for running many Claude Code agents in p
 | `ctrl-alt-s` | Settle or unsettle the tab in view |
 | `ctrl-alt-r` | Clean up |
 | `ctrl-alt-o` | Open the focused pane's project in Zed |
-| `ctrl-alt-p` / `ctrl-alt-w` / `ctrl-alt-u` | PRs / Worktrees / Usage panel |
+| `ctrl-alt-a` / `ctrl-alt-p` / `ctrl-alt-w` / `ctrl-alt-u` | Automations / PRs / Worktrees / Usage panel |
 | `ctrl-alt-z` | Zen |
 | `ctrl-shift-b` | Show or hide the sidebar (Herdr's) |
 | `ctrl-shift-z` | Zoom the focused pane (Herdr's) |

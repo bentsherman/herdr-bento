@@ -3,7 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, Popup } from "gpui-base";
 import * as fs from "fs/promises";
-import { closeOverlay, focused, home, knownAgents, notify, panes, pickFolder, props, run, spaces } from "herdr";
+import { closeOverlay, focused, home, knownAgents, notify, panes, pickFolder, props, run, setShared, shared, spaces } from "herdr";
 import { ICONS, appIcon, projectRoot, where } from "./util.js";
 
 const CLAUDE = { key: "claude", name: "Claude Code", run: ["claude"], installed: true };
@@ -13,10 +13,10 @@ const RECENT = 5;
 export const launchFolder = () => `${home()}/projects/playground`;
 
 /** @param {string} task */
-export function startSession(task, argv = CLAUDE.run, folder = launchFolder()) {
+export function startSession(task, argv = CLAUDE.run, folder = launchFolder(), name = undefined) {
   // Every session goes in the playground space; its `folder` is where it was made.
   const space = spaces().find(s => !s.machine && s.folder === launchFolder()) ?? spaces().find(s => !s.machine && s.name === "playground");
-  const args = { argv, task, focus: false };
+  const args = { argv, task, focus: false, ...(name ? { name } : {}) };
   try {
     if (space) run("tab.new", { ...args, space: space.id, folder });
     else run("space.new", { ...args, folder, machine: "" });
@@ -25,27 +25,60 @@ export function startSession(task, argv = CLAUDE.run, folder = launchFolder()) {
   }
 }
 
+// The repo a branch can be made in: the folder's ~/projects/<org>/<repo> (a worktree folder already has its branch).
+export function branchRepo(folder, agentKey) {
+  if (agentKey !== CLAUDE.key) return null;
+  const root = projectRoot(folder), h = home();
+  const m = root?.startsWith(`${h}/projects/`) && root.match(/\/projects\/([^/]+)\/([^/]+)$/);
+  if (!m || m[1] === "playground") return null;
+  return { rel: `${m[1]}/${m[2]}`, path: `${h}/projects/${m[1]}/${m[2]}` };
+}
+
+// Starts `task` with `argv` in `folder`, or in a worktree of its repo on `branch` (Claude Code only).
+// The worktree hook can't reuse an existing folder, so an existing worktree is opened directly.
+export async function launch({ task, argv, agentKey, folder, branch, name }) {
+  const repo = branch ? branchRepo(folder, agentKey) : null;
+  if (!repo) return startSession(task, argv, folder, name);
+  const dir = `${home()}/worktrees/${repo.rel}/${branch.replaceAll("/", "-")}`;
+  if (await fs.exists(dir).catch(() => false)) startSession(task, argv, dir, name);
+  else startSession(task, [...argv, "--worktree", branch], repo.path, name);
+}
+
+// Saved sessions, started from the Automations panel: [{id, name, task, agent: {key, name, run}, folder, branch, ran}].
+export const AUTOMATIONS = "bento-inbox.automations";
+export const automations = () => shared(AUTOMATIONS) ?? [];
+
 export class NewSession {
   init(cx) {
     // A fixed-size dialog: the textarea fills what's left and scrolls past that.
     this.input = TextareaState.new({ placeholder: "What should the agent work on?" });
-    if (props()?.text) this.input.set_value(props().text);
+    // Automation mode (props.automation: an id, or "new"): edits a saved session instead of starting one.
+    const id = props()?.automation;
+    this.saved = id ? automations().find(a => a.id === id) ?? { id: `a${Date.now()}` } : null;
+    if (this.saved) {
+      this.name = InputState.new({ placeholder: "Name" });
+      if (this.saved.name) this.name.set_value(this.saved.name);
+      this.name.on("change", (_e, cx) => cx.notify());
+    }
+    const text = this.saved?.task ?? props()?.text;
+    if (text) this.input.set_value(text);
     // Enter and shift-enter add a newline; ctrl-enter (`secondary`) starts.
     this.input.on("submit", e => { if (e?.secondary) this.submit(); });
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
     // Herdr's startable agents (programs.json entries with `run`); the last one picked is remembered.
     this.agents = [CLAUDE];
-    this.agentKey = localStorage.getItem("session.agent") ?? CLAUDE.key;
+    this.agentKey = this.saved?.agent?.key ?? localStorage.getItem("session.agent") ?? CLAUDE.key;
     this.agentsOpen = false;
     // Folder: playground, the session in view's folder, recent picks, or Browse…
     this.recent = JSON.parse(localStorage.getItem("session.folders") ?? "[]");
     const f = focused();
     this.here = spaces().find(s => s.id === f?.space)?.machine ? null : (f?.cwd ?? panes().find(p => p.focused)?.cwd ?? null);
-    this.folder = props()?.folder ?? launchFolder();
+    this.folder = this.saved?.folder ?? props()?.folder ?? launchFolder();
     this.foldersOpen = false;
     // Optional branch (Claude Code only): starts the session in ~/worktrees/<org>/<repo>/<branch> via `claude --worktree`.
     this.branch = InputState.new({ placeholder: "New branch (optional)" });
+    if (this.saved?.branch) this.branch.set_value(this.saved.branch);
     this.branch.on("change", (_e, cx) => cx.notify());
     cx.spawn(async cx => {
       try {
@@ -63,7 +96,7 @@ export class NewSession {
 
   pick(a, cx) {
     this.agentKey = a.key;
-    localStorage.setItem("session.agent", a.key);
+    if (!this.saved) localStorage.setItem("session.agent", a.key);
     this.agentsOpen = false;
     this.input.focus();
     cx.notify();
@@ -139,13 +172,8 @@ export class NewSession {
       .when(this.foldersOpen, el => el.content(list));
   }
 
-  // The repo a branch can be made in: the folder's ~/projects/<org>/<repo> (a worktree folder already has its branch).
   branchRepo() {
-    if (this.agent().key !== CLAUDE.key) return null;
-    const root = projectRoot(this.folder), h = home();
-    const m = root?.startsWith(`${h}/projects/`) && root.match(/\/projects\/([^/]+)\/([^/]+)$/);
-    if (!m || m[1] === "playground") return null;
-    return { rel: `${m[1]}/${m[2]}`, path: `${h}/projects/${m[1]}/${m[2]}` };
+    return branchRepo(this.folder, this.agent().key);
   }
 
   branchError() {
@@ -165,20 +193,16 @@ export class NewSession {
     if (folder !== launchFolder())
       localStorage.setItem("session.folders", JSON.stringify([folder, ...this.recent.filter(p => p !== folder)].slice(0, RECENT)));
     const overlay = props().overlay;
-    const repo = this.branchRepo(), branch = this.branch.value().trim();
-    if (!repo || !branch) {
-      closeOverlay(overlay);
-      return startSession(task, this.agent().run, folder);
+    const a = this.agent(), branch = this.branchRepo() ? this.branch.value().trim() : "";
+    if (this.saved) {
+      const name = this.name.value().trim() || task.split("\n")[0].slice(0, 40);
+      const entry = { ...this.saved, name, task, agent: { key: a.key, name: a.name, run: a.run }, folder, branch };
+      const list = automations();
+      setShared(AUTOMATIONS, list.some(x => x.id === entry.id) ? list.map(x => x.id === entry.id ? entry : x) : [...list, entry]);
+      return closeOverlay(overlay);
     }
-    // The worktree hook can't reuse an existing folder, so an existing worktree is opened directly.
     // Close only after starting: closing ends this copy, and with it any pending callback.
-    const dir = `${home()}/worktrees/${repo.rel}/${branch.replaceAll("/", "-")}`;
-    const run = this.agent().run;
-    fs.exists(dir).catch(() => false).then(exists => {
-      if (exists) startSession(task, run, dir);
-      else startSession(task, [...run, "--worktree", branch], repo.path);
-      closeOverlay(overlay);
-    });
+    launch({ task, argv: a.run, agentKey: a.key, folder, branch }).finally(() => closeOverlay(overlay));
   }
 
   key(e, cx) {
@@ -200,6 +224,8 @@ export class NewSession {
   render(t) {
     return v_flex().id("bento-session").size_full().bg(t.popover).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, cx))
+      .when(Boolean(this.saved), el => el.child(h_flex().px(18).pt(14).pb(2).flex_none()
+        .child(Input.new(this.name).flex_1().text_size(14).font_medium().text_color(t.foreground))))
       .child(Textarea.new(this.input).w_full().flex_1().min_h(0).px(18).pt(16).pb(8).bg(t.popover).text_size(13.5))
       .child(h_flex().px(10).pb(10).gap(2).items_center()
         .child(div().flex_none().child(this.picker(t)))
@@ -209,6 +235,6 @@ export class NewSession {
         .child(h_flex().id("bento-session-start").h(30).px(12).gap(8).flex_none().items_center().rounded(7)
           .bg(t.solid).text_color(t.solid_foreground).text_size(12.5).font_medium().cursor_pointer()
           .hover(s => s.opacity(0.88)).on_click(() => this.submit())
-          .child("Start").child(div().text_size(11.5).opacity(0.6).child("Ctrl+↵"))));
+          .child(this.saved ? "Save" : "Start").child(div().text_size(11.5).opacity(0.6).child("Ctrl+↵"))));
   }
 }

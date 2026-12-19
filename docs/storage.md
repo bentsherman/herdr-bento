@@ -12,6 +12,7 @@ Every piece of state Bento keeps past a frame. Add a row here when you add one.
 | `bento-inbox.snoozes` | Inbox | Terminal address -> wake time (ms, 09:00 local). |
 | `bento-inbox.sleeping` | `sleep.js` | Terminal address -> `{id, cwd, name, program, options, at}` for Claude sessions exited on settle. Dropped on resume or when the terminal is gone. |
 | `bento-inbox.zen` | Zen | Layout ids Zen hid, or null when Zen is off. |
+| `bento-inbox.automations` | Automations editor | `[{id, name, task, agent: {key, name, run}, folder, branch, ran}]`; `ran` is the last Run (ms). |
 | `bento-inbox.switch` | Switcher | `{at, overlay, alive}` while the switcher is open; null otherwise. |
 | `bento-reports.files` | `bento-reports` | Tab id -> Markdown file shown in that tab's Report pane. Gone tabs are pruned. |
 | `["sidebar.width","bento"]` | `bento-top`, `bento-tabs` (`sidebar.js`) | Sidebar width in px. |

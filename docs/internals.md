@@ -8,7 +8,7 @@ A `layout.clone` of Herdr's `main` (0.1.21). It still names the shipped `sheet-s
 
 - `root` row: `sidebar` column (`bento-top`, `bento-inbox`, `sheet-side` foot), `work` column (`bento-tabs`, `work-body`, `work-bottom` with `bento-stats`), and `bento-keys`.
 - **`bento-keys` must stay a 0px block directly in `root`.** It is the invisible `bento-inbox` copy (`part: "keys"`) that receives every `layout:bento` key command. Mod commands only reach shown copies, and hidden blocks don't render, so anywhere that can be hidden (sidebar, Zen) would turn the keys off.
-- `panel` (PRs, Worktrees, Usage in the `panel-body` stack) is `{"weight": 1}`. `bento-tabs` hides `main` while a panel shows, so a panel replaces the terminals rather than splitting with them. Switching tabs or clicking an Inbox row closes it.
+- `panel` (Automations, PRs, Worktrees, Usage in the `panel-body` stack) is `{"weight": 1}`. `bento-tabs` hides `main` while a panel shows, so a panel replaces the terminals rather than splitting with them. Switching tabs or clicking an Inbox row closes it.
 - `link_handlers`: `bento-reports` (Markdown files), then `bento-folders` (folders).
 
 ## Clones of shipped mods
@@ -19,7 +19,7 @@ A `layout.clone` of Herdr's `main` (0.1.21). It still names the shipped `sheet-s
 
 ## bento-inbox
 
-One mod, several roles by `props.part`: the sidebar list (default `inbox`), `keys`, `cleanup` (dialog), `session` (New session dialog), `switcher` (dialog).
+One mod, several roles by `props.part`: the sidebar list (default `inbox`), `keys`, `cleanup` (dialog), `session` (New session dialog, also the Automations editor), `switcher` (dialog), `automations` (panel).
 
 - Rows come from `agents()` filtered to agents with a pane. Order: Pinned (Herdr's `terminal.pin`; the mod only keeps the order), then Needs you (blocked, done), Working, Idle by `since`. `setAgentOrder` publishes it.
 - Next/previous use the Inbox's own order, not `agent.next`: Herdr appends agents missing from `setAgentOrder`, so `agent.next` would reach settled ones, and focusing a settled tab unsettles it.
@@ -29,6 +29,7 @@ One mod, several roles by `props.part`: the sidebar list (default `inbox`), `key
 - Clean up: "at its prompt" is `hc get <t> --json` with `foreground.pid == pid`. `closeStale()` (keys copy, every 10 min) closes tabs settled and unchanged for 24 h, never the tab in view or a space's last tab.
 - Switcher: the keys copy opens it when `sidebar` is hidden. The dialog has no close hook, so it heartbeats into shared state and `step()` treats a heartbeat older than 2 s as closed. It switches on ctrl release (`on_modifiers_changed`).
 - New session: `tab.new {space, folder, argv, task, focus: false}` in the playground space (found by folder, else by name). The branch field shows only for Claude Code and a folder under `~/projects/<org>/<repo>`. If `~/worktrees/<org>/<repo>/<branch>` exists the session starts there; otherwise `claude --worktree <branch>` runs in the repo and the user's WorktreeCreate hook makes it. Start the session before `closeOverlay`, since closing ends the dialog's pending callbacks.
+- Automations (`automations.js`) live in the Inbox mod to share `launch()` and the New session dialog, which edits one when opened with `props.automation` (an id or `"new"`) and saves instead of starting. Run calls `launch()` with the saved argv and names the tab after the automation. Saved agents keep only key, name and argv; icons come from `knownAgents()`, and `appIcon` returns null without one, which must not be passed to `.child()`.
 
 ## Panels
 

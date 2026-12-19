@@ -65,7 +65,7 @@ export default class Tabs extends View {
     this.edges = { left: [], right: [] };
     if (!checking()) cx.spawn(async cx => {
       for (;;) {
-        const command = await nextCommand(), id = { prs: "review", usage: "usage", worktrees: "worktrees" }[command];
+        const command = await nextCommand(), id = { automations: "automations", prs: "review", usage: "usage", worktrees: "worktrees" }[command];
         if (!id) continue;
         const root = layout(), on = shownPanel(findNode(root, "panel"), findNode(root, "panel-body")) === id;
         this.choosePanel(spaces().find(p => p.active), on ? null : id, cx);
@@ -257,7 +257,7 @@ export default class Tabs extends View {
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
     // bento: only PRs, Worktrees and Usage (Files/Changes follow the shell's folder, not the agent's worktree).
-    const enabled = ["review", "worktrees", "usage"];
+    const enabled = ["automations", "review", "worktrees", "usage"];
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = 0; // bento: no window buttons
@@ -268,8 +268,8 @@ export default class Tabs extends View {
     const captionWidth = 0;
     const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
-    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + (enabled.includes("review") ? 84 : 0) + (enabled.includes("usage") ? 92 : 0) + (enabled.includes("worktrees") ? 118 : 0);
-    const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes" || panel === "review" || panel === "usage" || panel === "worktrees").length * 32;
+    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + (enabled.includes("automations") ? 124 : 0) + (enabled.includes("review") ? 84 : 0) + (enabled.includes("usage") ? 92 : 0) + (enabled.includes("worktrees") ? 118 : 0);
+    const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes" || panel === "automations" || panel === "review" || panel === "usage" || panel === "worktrees").length * 32;
     const panelLabels = tabRoom >= 110 + panelWidths;
     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
     const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
@@ -379,6 +379,7 @@ export default class Tabs extends View {
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+        .when(panelIcons && enabled.includes("automations"), el => el.child(panelButton("automations", "Automations", "mods/bento-inbox/icons/zap.svg")))
         .when(panelIcons && enabled.includes("review"), el => el.child(panelButton("review", "PRs", "mods/bento-reviews/icons/pr.svg")))
         .when(panelIcons && enabled.includes("worktrees"), el => el.child(panelButton("worktrees", "Worktrees", "mods/bento-worktrees/icons/git-branch.svg")))
         .when(panelIcons && enabled.includes("usage"), el => el.child(panelButton("usage", "Usage", "mods/bento-usage/icons/gauge.svg"))));

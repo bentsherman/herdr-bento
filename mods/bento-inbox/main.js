@@ -8,6 +8,7 @@ import { agents, checking, closeOverlay, exec, focused, home, layout, nextComman
 import { ICONS, agentName, where, appIcon, button, iconButton, mark, openInZed } from "./util.js";
 import { CleanUp, closeStale } from "./cleanup.js";
 import { NewSession } from "./session.js";
+import { Automations } from "./automations.js";
 import { sleep, sleepers, wakeUnsettled } from "./sleep.js";
 
 
@@ -251,6 +252,10 @@ export default class BentInbox extends View {
     if (this.part === "session") {
       this.session = new NewSession();
       if (!checking()) this.session.init(cx);
+    }
+    if (this.part === "automations") {
+      this.automations = new Automations();
+      if (!checking()) this.automations.init(cx);
     }
     if (this.part === "switcher") {
       this.handle = cx.focus_handle();
@@ -511,6 +516,7 @@ export default class BentInbox extends View {
     if (this.part === "cleanup") return this.cleanup.render(t, () => closeOverlay(props().overlay));
     if (this.part === "session") return this.session.render(t);
     if (this.part === "switcher") return this.switcher(t);
+    if (this.part === "automations") return this.automations.render(t);
     return this.inbox(t);
   }
 }

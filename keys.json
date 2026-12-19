@@ -72,6 +72,7 @@
     "ctrl-shift-t": "terminal",
     "alt-down": "bento-inbox.next",
     "alt-up": "bento-inbox.prev",
+    "ctrl-alt-a": "bento-tabs.automations",
     "ctrl-alt-p": "bento-tabs.prs",
     "ctrl-alt-u": "bento-tabs.usage",
     "ctrl-alt-w": "bento-tabs.worktrees",

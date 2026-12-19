@@ -342,6 +342,16 @@
                           }
                         },
                         {
+                          "id": "automations",
+                          "type": "block",
+                          "content": {
+                            "mod": "bento-inbox",
+                            "props": {
+                              "part": "automations"
+                            }
+                          }
+                        },
+                        {
                           "id": "review",
                           "type": "block",
                           "content": {
