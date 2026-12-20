@@ -31,6 +31,11 @@ Every piece of state Bento keeps past a frame. Add a row here when you add one.
 - Terminal pins (`terminal.pin`, label `herdr.pinned`) and tab settle (`tab.settle`, `settled_at`).
 - `layout.hide`/`layout.show` hidden flags, which Herdr keeps per layout.
 
+## Files in the app folder
+
+- `data/bento-reviews/grammars/`: built tree-sitter grammars (`<lang>-<rev>.so`) and downloaded `highlights.scm` files, reused across PRs. Delete a file to rebuild it. Not tracked by git.
+- `data/bento-reviews/avatars/<login>.png`: GitHub avatars for the PR page, downloaded once and never refreshed (delete one to fetch it again). Not tracked by git.
+
 ## Outside Herdr
 
 - Claude Code: `~/.claude/sessions/<pid>.json` (read on settle) and `~/.claude/projects/` (where `--resume` looks).

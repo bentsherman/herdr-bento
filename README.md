@@ -10,7 +10,7 @@ A [Herdr App](https://herdr.dev) layout for running many Claude Code agents in p
 - **New session** (`ctrl-alt-n`). A prompt box with an agent picker, a folder picker with recents and, for a repo under `~/projects`, an optional branch that starts Claude in a new worktree (`claude --worktree`).
 - **Panels** that replace the terminals while open:
   - **Automations** (`ctrl-alt-a`): saved sessions (prompt, agent, folder, branch) you start with one click, e.g. a weekly digest or a review queue.
-  - **PRs** (`ctrl-alt-p`): pull requests waiting for your review, and your own with changes requested. Click one for a Markdown preview with its conversation.
+  - **PRs** (`ctrl-alt-p`): pull requests waiting for your review, and your own with changes requested. Click one for a PR page beside the list: header (Open in Zed and New session buttons at its top right; Open in Zed checks the PR's branch out in a worktree, cloning the repo if needed), then Conversation (description, reviewers, timeline), Checks and Files tabs. Files shows a folder tree beside one file's diff (`t` shows or hides the tree, `j`/`k` for next/previous file); when the repo is cloned at `~/projects/<org>/<repo>` the diff comes from the clone, which adds Full file.
   - **Worktrees** (`ctrl-alt-w`): every clone and worktree with branch, changes, unpushed commits and PR. Remove one, clean up merged ones, open it in Zed or start a session there.
   - **Usage** (`ctrl-alt-u`): Claude plan limits and reset times.
 - **Links.** Ctrl-click a `.md` path in a terminal to preview it in a pane beside it. Ctrl-click a folder to open its project in Zed.
@@ -38,6 +38,7 @@ Bento is built around one person's setup:
 - Repos at `~/projects/<org>/<repo>` and worktrees at `~/worktrees/<org>/<repo>/<branch>`. Sessions start in `~/projects/playground` by default.
 - Claude Code with a WorktreeCreate hook that creates worktrees at that path (for New session's branch field).
 - `gh` (authenticated), `jq`, `python3`, `git` and [Zed](https://zed.dev) on `PATH`. `bin/wt-status` and `bin/wt-prune` must be on `PATH` for the Worktrees panel.
+- Optional, for syntax colours in PR diffs: the [tree-sitter CLI](https://tree-sitter.github.io/tree-sitter/creating-parsers/1-getting-started.html) (e.g. `npm install -g tree-sitter-cli`) and a C compiler. Grammars are fetched and built on first use; languages from installed Zed extensions are picked up automatically, others come from `mods/bento-reviews/languages.js`.
 
 ## Install
 

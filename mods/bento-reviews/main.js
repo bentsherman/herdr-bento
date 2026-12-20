@@ -1,13 +1,15 @@
 // Review queue: open PRs awaiting your review, and your PRs with changes requested (via `gh`).
 import { View, div, svg } from "gpui-kit";
-import { h_flex, v_flex, TextView } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { loadPr } from "./preview.js";
+import { PrPage } from "./page.js";
+import { openPrInZed } from "./checkout.js";
 import { checking, exec, openOverlay, theme } from "herdr";
 
 const ICONS = "mods/bento-reviews/icons";
 const FIELDS = "number,repository,title,author,updatedAt,url";
 const QUERIES = [
-  { id: "review", label: "To review", args: ["user-review-requested:@me", "--draft=false"] },
+  { id: "review", label: "Needs your review", args: ["user-review-requested:@me", "--draft=false"] },
   { id: "changes", label: "Changes requested", args: ["author:@me", "review:changes_requested"] },
 ];
 // Showing the panel refreshes data older than this.
@@ -41,9 +43,10 @@ export default class Reviews extends View {
     this.groups = null;
     this.error = null;
     this.loading = false;
-    this.hovered = null;
-    // The PR shown beside the list: { url, ref, text, error }.
+    // The PR shown beside the list: { url, ref, data, error, page }.
     this.preview = null;
+    this.handle = cx.focus_handle();
+    this.treeScroll = ScrollHandle.new();
   }
 
   refresh(cx) {
@@ -73,49 +76,51 @@ export default class Reviews extends View {
   }
 
   // Clicking the shown PR again closes the preview; reloads each time it's opened.
-  select(pr, ref, cx) {
+  select(pr, ref, cx, task) {
     if (this.preview?.url === pr.url) { this.preview = null; cx.notify(); return; }
-    const preview = this.preview = { url: pr.url, ref, text: null, error: null, version: (this.preview?.version ?? 0) + 1 };
+    const preview = this.preview = { url: pr.url, ref, data: null, error: null, version: (this.preview?.version ?? 0) + 1 };
+    preview.focus = () => this.handle.focus();
+    preview.newSession = () => openOverlay({ mod: "bento-inbox", kind: "dialog", width: 600, height: 300,
+      props: { part: "session", text: task ?? `Review ${pr.url}` } });
+    preview.treeScroll = this.treeScroll;
+    preview.page = new PrPage(preview);
     cx.notify();
     cx.spawn(async cx => {
-      try { preview.text = await loadPr(pr.url); } catch (e) { preview.error = String(e?.message ?? e); }
+      try { preview.data = await loadPr(pr.url); } catch (e) { preview.error = String(e?.message ?? e); }
       if (this.preview === preview) cx.notify();
     });
   }
 
-  previewBody(t, p) {
-    const md = (id, text, size = 13.5) => TextView.markdown(`bento-pr-${id}-${p.version}`, text).selectable(true).scrollable(false)
-      .raw_html(false).text_size(size).on_link_click(url => exec("xdg-open", [url]));
-    const { head, events, files } = p.text;
-    const tone = what => what === "approved" ? t.done : what === "changes requested" ? t.blocked : t.muted;
-    const card = (e, i) => v_flex().flex_none().rounded(8).border_1().border_color(t.border).bg(t.surface).overflow_hidden()
-      .child(h_flex().px(12).py(6).gap(6).items_center().border_b(e.body ? 1 : 0).border_color(t.border).bg(t.raised).text_size(12)
-        .child(div().font_medium().text_color(t.foreground).child(e.who ?? "?"))
-        .child(div().text_color(tone(e.what)).child(e.what))
-        .child(div().flex_1())
-        .child(div().text_color(t.dim).child(e.date)))
-      .when(Boolean(e.body), el => el.child(div().px(12).py(8).child(md(`c${i}`, e.body, 13))));
-    return v_flex().gap(10)
-      .child(md("head", head))
-      .when(events.length > 0, el => el
-        .child(div().mt(8).text_size(15).font_medium().text_color(t.foreground).child(`Conversation (${events.length})`))
-        .children(events.map(card)))
-      .when(Boolean(files), el => el.child(div().mt(8).child(md("files", files))));
-  }
-
-  previewPane(t) {
+  previewPane(t, cx) {
     const p = this.preview;
-    const body = p.error ? div().text_color(t.blocked).child(`Couldn't load: ${p.error}`)
-      : p.text === null ? div().text_color(t.dim).child("Loading…")
-      : this.previewBody(t, p);
+    const body = p.error ? div().p(18).text_color(t.blocked).child(`Couldn't load: ${p.error}`)
+      : p.data === null ? div().p(18).text_color(t.dim).child("Loading…")
+      : p.page.render(t, cx);
     const button = (id, label, tip, click) => div().id(id).px(6).py(2).rounded(4).cursor_pointer().text_size(12)
       .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(tip).on_click(click).child(label);
-    return v_flex().flex_1().min_w(0).h_full().min_h(0).border_l(1).border_color(t.border)
-      .child(h_flex().h(36).px(12).gap(8).flex_none().items_center().border_b(1).border_color(t.border)
-        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(p.ref))
-        .child(button("bento-pr-open", "Open on GitHub", p.url, () => exec("xdg-open", [p.url])))
-        .child(button("bento-pr-close", "✕", "Close preview", (_e, cx) => { this.preview = null; cx.notify(); })))
-      .child(div().id("bento-pr-preview").flex_1().min_h(0).overflow_y_scrollbar().px(18).py(14).child(body));
+    // On the Files tab: j / k step through files, t shows or hides the file tree.
+    return div().relative().flex_1().min_w(0).h_full().min_h(0).border_l(1).border_color(t.border)
+      .track_focus(this.handle)
+      .on_key_down((e, cx) => {
+        if (p.page.tab !== "files" || e.modifiers?.control || e.modifiers?.alt || e.modifiers?.platform) return;
+        if (e.key === "j" || e.key === "k") { p.page.step(e.key === "j" ? 1 : -1, cx); cx.stop_propagation(); }
+        else if (e.key === "t") { p.page.toggleTree(cx); cx.stop_propagation(); }
+      })
+      .child(body)
+      .child(h_flex().absolute().top(10).right(10).gap(2).items_center()
+        .when(Boolean(p.data), el => el.child(h_flex().id("bento-pr-zed").size(22).rounded(4).items_center().justify_center().cursor_pointer().text_color(t.muted)
+          .hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(p.opening ? "Opening in Zed…" : "Open the PR's branch in Zed (worktree)")
+          .on_click((_e, cx) => {
+            if (p.opening) return;
+            p.opening = true;
+            cx.notify();
+            cx.spawn(async cx => { await openPrInZed(p.data).catch(() => {}); p.opening = false; cx.notify(); });
+          })
+          .child(svg(`${ICONS}/${p.opening ? "refresh" : "zed"}.svg`).size(13).when(Boolean(p.opening), el => el.spin(900)))))
+        .child(h_flex().id("bento-pr-session").size(22).rounded(4).items_center().justify_center().cursor_pointer().text_color(t.muted)
+          .hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("New session about this PR")
+          .on_click(() => p.newSession()).child(svg(`${ICONS}/terminal.svg`).size(13)))
+        .child(button("bento-pr-close", "✕", "Close preview", (_e, cx) => { this.preview = null; cx.notify(); })));
   }
 
   row(t, g, pr) {
@@ -125,21 +130,10 @@ export default class Reviews extends View {
     const on = this.preview?.url === pr.url;
     return h_flex().id(`bento-pr-${key}`).px(8).py(5).gap(8).flex_none().items_start().rounded(7)
       .when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
-      .on_hover((over, cx) => { if (over) this.hovered = key; else if (this.hovered === key) this.hovered = null; cx.notify(); })
-      .on_click((_e, cx) => this.select(pr, ref, cx))
+      .on_click((_e, cx) => this.select(pr, ref, cx, g.id === "review" ? `Review ${pr.url}` : `Address the requested changes on ${pr.url}`))
       .child(v_flex().flex_1().min_w(0).gap(1)
         .child(div().text_size(12.5).text_color(t.foreground).truncate().child(pr.title))
         .child(div().truncate().text_size(11).text_color(t.dim).child(`${ref} · ${who} · ${ago(pr.updatedAt)}`)))
-      .when(this.hovered === key, el => el.child(
-        h_flex().id(`bento-pr-claude-${key}`).size(20).flex_none().rounded(5).items_center().justify_center().text_color(t.dim)
-          .hover(s => s.bg(t.raised).text_color(t.foreground)).tooltip("New session about this PR")
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            const text = g.id === "review" ? `Review ${pr.url}` : `Address the requested changes on ${pr.url}`;
-            openOverlay({ mod: "bento-inbox", kind: "dialog", width: 600, height: 300, props: { part: "session", text } });
-          })
-          .child(svg(`${ICONS}/terminal.svg`).size(13))));
   }
 
   render(cx) {
@@ -165,13 +159,13 @@ export default class Reviews extends View {
     const rows = [];
     for (const g of this.groups) {
       rows.push(h_flex().mt(6).h(24).px(8).gap(6).flex_none().items_center().text_size(11.5)
-        .text_color(g.id === "review" ? t.blocked : t.muted)
+        .text_color(g.id === "review" ? "#3fb950" : "#f85149")
         .child(div().font_medium().child(g.label)).child(div().text_color(t.dim).child(String(g.items.length))));
       if (!g.items.length) rows.push(note("Nothing here"));
       for (const pr of g.items) rows.push(this.row(t, g, pr));
     }
     const list = v_flex().size_full().child(header).child(body.children(rows));
     if (!this.preview) return list;
-    return h_flex().size_full().child(div().w(440).flex_none().h_full().child(list)).child(this.previewPane(t));
+    return h_flex().size_full().child(div().w(440).flex_none().h_full().child(list)).child(this.previewPane(t, cx));
   }
 }
