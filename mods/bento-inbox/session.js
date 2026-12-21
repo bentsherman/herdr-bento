@@ -16,7 +16,7 @@ export const launchFolder = () => `${home()}/repos/home`;
 export function startSession(task, argv = CLAUDE.run, folder = launchFolder(), name = undefined) {
   // Every session goes in the home space; its `folder` is where it was made.
   const space = spaces().find(s => !s.machine && s.folder === launchFolder()) ?? spaces().find(s => !s.machine && s.name === "home");
-  const args = { argv, task, focus: false, ...(name ? { name } : {}) };
+  const args = { argv, ...(task ? { task } : {}), focus: false, ...(name ? { name } : {}) };
   try {
     if (space) run("tab.new", { ...args, space: space.id, folder });
     else run("space.new", { ...args, folder, machine: "" });
@@ -187,7 +187,8 @@ export class NewSession {
   submit() {
     const task = this.input.value().trim();
     // ctrl-enter can arrive both as the textarea's submit and as a key event: start once.
-    if (!task || this.started || this.branchError()) return;
+    // An empty prompt starts the agent with no first message; a saved session needs one.
+    if ((!task && this.saved) || this.started || this.branchError()) return;
     this.started = true;
     const folder = this.folder;
     if (folder !== launchFolder())
@@ -202,7 +203,7 @@ export class NewSession {
       return closeOverlay(overlay);
     }
     // Close only after starting: closing ends this copy, and with it any pending callback.
-    launch({ task, argv: a.run, agentKey: a.key, folder, branch }).finally(() => closeOverlay(overlay));
+    launch({ task: task || undefined, argv: a.run, agentKey: a.key, folder, branch }).finally(() => closeOverlay(overlay));
   }
 
   key(e, cx) {
