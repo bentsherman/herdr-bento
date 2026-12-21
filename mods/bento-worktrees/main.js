@@ -1,4 +1,4 @@
-// Worktrees: every checkout of the repos under ~/projects (from `wt-prune --dry-run --json`, which is
+// Worktrees: every checkout of the repos under ~/repos (from `wt-prune --dry-run --json`, which is
 // `wt-status --json --pr` plus prune verdicts), with Remove, Clean up finished, Zed and New session here.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";

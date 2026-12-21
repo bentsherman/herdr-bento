@@ -5,10 +5,10 @@ import { exec, home, notify } from "herdr";
 
 export const ICONS = "mods/bento-inbox/icons";
 
-// A folder relative to ~/worktrees or ~/projects, else ~/…
+// A folder relative to ~/worktrees or ~/repos, else ~/…
 export function where(folder) {
   const h = home();
-  for (const root of [`${h}/worktrees/`, `${h}/projects/`]) if (folder.startsWith(root)) return folder.slice(root.length);
+  for (const root of [`${h}/worktrees/`, `${h}/repos/`]) if (folder.startsWith(root)) return folder.slice(root.length);
   return folder === h ? "~" : folder.startsWith(`${h}/`) ? `~/${folder.slice(h.length + 1)}` : folder;
 }
 
@@ -55,8 +55,8 @@ export function iconButton(t, id, icon, tip, onClick) {
 }
 
 // Opens a folder's repo root (else the folder) in Zed. Local folders only.
-// The project a folder belongs to: ~/worktrees/<org>/<repo>/<branch>, ~/projects/playground or
-// ~/projects/<org>/<repo>; elsewhere null (the caller falls back to the git top level).
+// The project a folder belongs to: ~/worktrees/<org>/<repo>/<branch>, ~/repos/home or
+// ~/repos/<org>/<repo>; elsewhere null (the caller falls back to the git top level).
 export function projectRoot(dir) {
   const h = home();
   const under = (root, depth) => {
@@ -64,8 +64,8 @@ export function projectRoot(dir) {
     const parts = dir.slice(root.length + 1).split("/");
     return parts.length >= depth ? `${root}/${parts.slice(0, depth).join("/")}` : null;
   };
-  if (dir === `${h}/projects/playground` || dir.startsWith(`${h}/projects/playground/`)) return `${h}/projects/playground`;
-  return under(`${h}/worktrees`, 3) ?? under(`${h}/projects`, 2);
+  if (dir === `${h}/repos/home` || dir.startsWith(`${h}/repos/home/`)) return `${h}/repos/home`;
+  return under(`${h}/worktrees`, 3) ?? under(`${h}/repos`, 2);
 }
 
 export async function openInZed(dir) {

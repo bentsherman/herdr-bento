@@ -23,7 +23,7 @@ Every piece of state Bento keeps past a frame. Add a row here when you add one.
 |---|---|---|
 | `bento-inbox` (inbox) | `idle.open` | Whether Idle is unfolded. Settled always starts folded and isn't saved. |
 | `bento-inbox` (session) | `session.agent` | Last agent picked in New session. |
-| `bento-inbox` (session) | `session.folders` | Up to 5 recent folders (playground isn't recorded). |
+| `bento-inbox` (session) | `session.folders` | Up to 5 recent folders (home isn't recorded). |
 | `bento-tabs` | `panels` | Space id -> open panel. |
 
 ## Herdr's own state that Bento relies on

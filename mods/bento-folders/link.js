@@ -1,8 +1,8 @@
 // Ctrl-click on a folder path in a local terminal opens its project in Zed; anything else passes.
 import { exec, home } from "herdr";
 
-// The project a folder belongs to: ~/worktrees/<org>/<repo>/<branch>, ~/projects/playground or
-// ~/projects/<org>/<repo>; elsewhere null (the caller falls back to the git top level).
+// The project a folder belongs to: ~/worktrees/<org>/<repo>/<branch>, ~/repos/home or
+// ~/repos/<org>/<repo>; elsewhere null (the caller falls back to the git top level).
 function projectRoot(dir) {
   const h = home();
   const under = (root, depth) => {
@@ -10,8 +10,8 @@ function projectRoot(dir) {
     const parts = dir.slice(root.length + 1).split("/");
     return parts.length >= depth ? `${root}/${parts.slice(0, depth).join("/")}` : null;
   };
-  if (dir === `${h}/projects/playground` || dir.startsWith(`${h}/projects/playground/`)) return `${h}/projects/playground`;
-  return under(`${h}/worktrees`, 3) ?? under(`${h}/projects`, 2);
+  if (dir === `${h}/repos/home` || dir.startsWith(`${h}/repos/home/`)) return `${h}/repos/home`;
+  return under(`${h}/worktrees`, 3) ?? under(`${h}/repos`, 2);
 }
 
 function resolve(p, base) {

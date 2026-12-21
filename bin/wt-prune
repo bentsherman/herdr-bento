@@ -22,8 +22,8 @@ for a in "$@"; do
 done
 
 if [ $dry = 0 ]; then
-  for g in $(find "$HOME/projects" -mindepth 3 -maxdepth 3 -name .git -type d -not -path "$HOME/projects/playground/*" 2>/dev/null); do
-    r=$(dirname "$g"); [ -n "$filter" ] && [[ "${r#"$HOME/projects/"}" != *"$filter"* ]] && continue
+  for g in $(find "$HOME/repos" -mindepth 3 -maxdepth 3 -name .git -type d -not -path "$HOME/repos/home/*" 2>/dev/null); do
+    r=$(dirname "$g"); [ -n "$filter" ] && [[ "${r#"$HOME/repos/"}" != *"$filter"* ]] && continue
     git -C "$r" worktree prune
   done
 fi

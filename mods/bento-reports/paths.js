@@ -4,7 +4,7 @@ import { home, shared, setShared, spaces } from "herdr";
 export const MOD = "bento-reports";
 const FILES = "bento-reports.files";
 
-export const playground = () => `${home()}/projects/playground`;
+export const homeFolder = () => `${home()}/repos/home`;
 
 export function normalize(path) {
   const out = [];

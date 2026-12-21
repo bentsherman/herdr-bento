@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# List every git worktree of the repos under ~/projects: branch, dirty files,
+# List every git worktree of the repos under ~/repos: branch, dirty files,
 # unpushed commits (on no remote branch), last commit date, PR state (--pr), and layout problems.
-# Layout: worktrees of ~/projects/<org>/<repo> live at ~/worktrees/<org>/<repo>/<branch>.
-# ~/projects/playground is scratch space and is not scanned.
+# Layout: worktrees of ~/repos/<org>/<repo> live at ~/worktrees/<org>/<repo>/<branch>.
+# ~/repos/home is scratch space and is not scanned.
 #
 # usage: wt-status [--pr] [--json] [--all] [repo-filter]
 #   --pr         look up each branch's latest PR with gh (one GraphQL call)
@@ -11,7 +11,7 @@
 #   repo-filter  substring match on the repo path, e.g. nf-sqldb
 set -uo pipefail
 
-ROOT=$HOME/projects
+ROOT=$HOME/repos
 WT_ROOT=$HOME/worktrees
 pr=0 json=0 all=0 filter=""
 for a in "$@"; do
@@ -26,7 +26,7 @@ done
 
 # One JSON object per worktree.
 scan() {
-  find "$ROOT" -mindepth 3 -maxdepth 3 -name .git -type d -not -path "$ROOT/playground/*" 2>/dev/null | sort | while read -r gitdir; do
+  find "$ROOT" -mindepth 3 -maxdepth 3 -name .git -type d -not -path "$ROOT/home/*" 2>/dev/null | sort | while read -r gitdir; do
     repo=$(dirname "$gitdir")
     rel=${repo#"$ROOT"/}
     [ -n "$filter" ] && [[ "$rel" != *"$filter"* ]] && continue

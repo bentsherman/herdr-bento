@@ -85,10 +85,10 @@ export async function loadFullFile(repo, pr, path) {
   return parse(await localDiff(repo, pr, 1000000, path))[0]?.rows ?? null;
 }
 
-// ~/projects/<org>/<repo>, when it's a clone.
+// ~/repos/<org>/<repo>, when it's a clone.
 async function localRepo(pr) {
   const [org, name] = pr.ref.split("#")[0].split("/");
-  const dir = `${home()}/projects/${org}/${name}`;
+  const dir = `${home()}/repos/${org}/${name}`;
   return await fs.exists(`${dir}/.git`).catch(() => false) ? dir : null;
 }
 

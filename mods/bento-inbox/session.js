@@ -1,5 +1,5 @@
 // New session: a prompt box that starts an agent (Claude Code by default) with it as the first message,
-// in a chosen folder (~/projects/playground by default), as a new tab of the playground space, without leaving the tab in view.
+// in a chosen folder (~/repos/home by default), as a new tab of the home space, without leaving the tab in view.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, Popup } from "gpui-base";
 import * as fs from "fs/promises";
@@ -10,12 +10,12 @@ const CLAUDE = { key: "claude", name: "Claude Code", run: ["claude"], installed:
 
 const RECENT = 5;
 
-export const launchFolder = () => `${home()}/projects/playground`;
+export const launchFolder = () => `${home()}/repos/home`;
 
 /** @param {string} task */
 export function startSession(task, argv = CLAUDE.run, folder = launchFolder(), name = undefined) {
-  // Every session goes in the playground space; its `folder` is where it was made.
-  const space = spaces().find(s => !s.machine && s.folder === launchFolder()) ?? spaces().find(s => !s.machine && s.name === "playground");
+  // Every session goes in the home space; its `folder` is where it was made.
+  const space = spaces().find(s => !s.machine && s.folder === launchFolder()) ?? spaces().find(s => !s.machine && s.name === "home");
   const args = { argv, task, focus: false, ...(name ? { name } : {}) };
   try {
     if (space) run("tab.new", { ...args, space: space.id, folder });
@@ -25,13 +25,13 @@ export function startSession(task, argv = CLAUDE.run, folder = launchFolder(), n
   }
 }
 
-// The repo a branch can be made in: the folder's ~/projects/<org>/<repo> (a worktree folder already has its branch).
+// The repo a branch can be made in: the folder's ~/repos/<org>/<repo> (a worktree folder already has its branch).
 export function branchRepo(folder, agentKey) {
   if (agentKey !== CLAUDE.key) return null;
   const root = projectRoot(folder), h = home();
-  const m = root?.startsWith(`${h}/projects/`) && root.match(/\/projects\/([^/]+)\/([^/]+)$/);
-  if (!m || m[1] === "playground") return null;
-  return { rel: `${m[1]}/${m[2]}`, path: `${h}/projects/${m[1]}/${m[2]}` };
+  const m = root?.startsWith(`${h}/repos/`) && root.match(/\/repos\/([^/]+)\/([^/]+)$/);
+  if (!m || m[1] === "home") return null;
+  return { rel: `${m[1]}/${m[2]}`, path: `${h}/repos/${m[1]}/${m[2]}` };
 }
 
 // Starts `task` with `argv` in `folder`, or in a worktree of its repo on `branch` (Claude Code only).
@@ -70,7 +70,7 @@ export class NewSession {
     this.agents = [CLAUDE];
     this.agentKey = this.saved?.agent?.key ?? localStorage.getItem("session.agent") ?? CLAUDE.key;
     this.agentsOpen = false;
-    // Folder: playground, the session in view's folder, recent picks, or Browse…
+    // Folder: home, the session in view's folder, recent picks, or Browse…
     this.recent = JSON.parse(localStorage.getItem("session.folders") ?? "[]");
     const f = focused();
     this.here = spaces().find(s => s.id === f?.space)?.machine ? null : (f?.cwd ?? panes().find(p => p.focused)?.cwd ?? null);

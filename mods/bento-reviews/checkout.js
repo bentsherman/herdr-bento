@@ -1,11 +1,11 @@
-// Opens a PR's branch in Zed: clones ~/projects/<org>/<repo> if needed, then reuses the worktree
+// Opens a PR's branch in Zed: clones ~/repos/<org>/<repo> if needed, then reuses the worktree
 // that already has the branch, or adds ~/worktrees/<org>/<repo>/<branch> (`/` -> `-`), and brings
 // it up to date with `gh pr checkout` when it has no local changes.
 import { exec, notify } from "herdr";
 
 const SCRIPT = `
 set -e
-repo="$HOME/projects/$1"; branch="$2"; dir="$HOME/worktrees/$1/$(printf %s "$branch" | tr / -)"
+repo="$HOME/repos/$1"; branch="$2"; dir="$HOME/worktrees/$1/$(printf %s "$branch" | tr / -)"
 if [ ! -d "$repo/.git" ]; then mkdir -p "$(dirname "$repo")"; gh repo clone "$1" "$repo" -- -q; fi
 existing=$(git -C "$repo" worktree list --porcelain | awk -v b="branch refs/heads/$branch" '/^worktree /{w=substr($0,10)} $0==b {print w; exit}')
 if [ -n "$existing" ]; then dir="$existing"

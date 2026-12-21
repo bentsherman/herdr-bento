@@ -1,7 +1,7 @@
 // Ctrl-click on a Markdown file opens it in a Report pane
 // to the right of the clicked terminal, reusing the tab's Report pane if it has one.
 import { panes, run, readTextFile } from "herdr";
-import { MOD, playground, resolve, isReport, setTabFile } from "./paths.js";
+import { MOD, homeFolder, resolve, isReport, setTabFile } from "./paths.js";
 
 // Strips a `:line[:col]` or `#L..` suffix from the raw text.
 const bare = (raw) => raw.replace(/^file:\/\/(localhost)?/, "").replace(/(#L\d.*|:\d+(-\d+)?(:\d+)?)$/, "");
@@ -9,7 +9,7 @@ const bare = (raw) => raw.replace(/^file:\/\/(localhost)?/, "").replace(/(#L\d.*
 async function find(link, source) {
   const raw = bare(link.raw ?? "");
   const seen = new Set();
-  const candidates = [link.path, resolve(raw, source.cwd), resolve(raw, playground())]
+  const candidates = [link.path, resolve(raw, source.cwd), resolve(raw, homeFolder())]
     .filter((p) => isReport(p) && !seen.has(p) && seen.add(p));
   for (const p of candidates) if ((await readTextFile(p).catch(() => null)) !== null) return p;
   return null;
