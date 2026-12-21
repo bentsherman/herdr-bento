@@ -169,7 +169,7 @@ export default class Worktrees extends View {
         .when(Boolean(sub), el => el.child(div().text_size(11).text_color(t.dim).overflow_hidden().text_ellipsis().whitespace_nowrap().child(sub))))
       .child(h_flex().flex_1().min_w(0).gap(4).flex_wrap().children(chips))
       .child(div().w(40).flex_none().text_size(11.5).text_color(t.dim).text_right().child(age(w.date)))
-      .child(div().w(76).flex_none().flex().justify_end().when(hovered || confirming, el => el.child(actions)));
+      .child(div().w(76).h(22).flex_none().flex().items_center().justify_end().when(hovered || confirming, el => el.child(actions)));
   }
 
   focusSession(a) {
