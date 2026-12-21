@@ -40,7 +40,7 @@ One mod, several roles by `props.part`: the sidebar list (default `inbox`), `key
 
 ## Links
 
-- `bento-reports`: any existing `.md`, tried as given, from the terminal's folder, then from `~/repos/home`. One Report pane per tab; there is no command to change a pane's props, so the shown file is a tab -> path map in shared state.
+- `bento-reports`: any existing `.md`, tried as given, from the terminal's folder, then from `~/repos/home`. One Report pane per tab, focused on each click; it splits right if the clicked terminal has at least 3 columns per row (`cols`/`rows` from `hc get`) or its size can't be read, else down; there is no command to change a pane's props, so the shown file is a tab -> path map in shared state.
 - `bento-folders`: matches every file link and passes on anything that isn't a local directory. Zed opens the project root (`projectRoot`), not the subfolder.
 
 ## Zen and the status bar

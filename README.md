@@ -13,7 +13,7 @@ A [Herdr App](https://herdr.dev) layout for running many Claude Code agents in p
   - **PRs** (`ctrl-alt-p`): pull requests waiting for your review, and your own with changes requested. Click one for a PR page beside the list: header (Open in Zed and New session buttons at its top right; Open in Zed checks the PR's branch out in a worktree, cloning the repo if needed), then Conversation (description, reviewers, timeline), Checks and Files tabs. Files shows a folder tree beside one file's diff (`t` shows or hides the tree, `j`/`k` for next/previous file); when the repo is cloned at `~/repos/<org>/<repo>` the diff comes from the clone, which adds Full file.
   - **Worktrees** (`ctrl-alt-w`): every clone and worktree with branch, changes, unpushed commits and PR. Remove one, clean up merged ones, open it in Zed or start a session there.
   - **Usage** (`ctrl-alt-u`): Claude plan limits and reset times.
-- **Links.** Ctrl-click a `.md` path in a terminal to preview it in a pane beside it. Ctrl-click a folder to open its project in Zed.
+- **Links.** Ctrl-click a `.md` path in a terminal to preview it in a pane beside it, or below it if the terminal is already in a side-by-side split. Ctrl-click a folder to open its project in Zed.
 - **Status bar.** CPU, memory and disk use.
 - **Zen** (`ctrl-alt-z`). Hides the sidebar, top bar and status bar.
 
