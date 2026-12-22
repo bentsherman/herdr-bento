@@ -3,7 +3,7 @@ import { div, image } from "gpui-kit";
 import * as fs from "fs/promises";
 import { appHome, exec } from "herdr";
 
-const DIR = "data/bento-reviews/avatars";
+const DIR = "data/bento-prs/avatars";
 const state = {};
 const file = login => `${DIR}/${login.replace(/[^\w-]/g, "_")}.png`;
 

@@ -1,15 +1,15 @@
 // PR walkthroughs: the diff's hunks regrouped into explained steps, written as JSON by an agent session.
-// Each run is a labelled diff and the JSON written for it, in data/bento-reviews/walkthroughs.
+// Each run is a labelled diff and the JSON written for it, in data/bento-prs/walkthroughs.
 import * as fs from "fs/promises";
 import { appHome, exec, home, knownAgents, run, setShared, shared, spaces } from "herdr";
 import { labelled, place } from "./hunks.js";
 
-const DIR = () => `${appHome()}/data/bento-reviews/walkthroughs`;
-const CHECK = () => `${appHome()}/mods/bento-reviews/check.py`;
+const DIR = () => `${appHome()}/data/bento-prs/walkthroughs`;
+const CHECK = () => `${appHome()}/mods/bento-prs/check.py`;
 // A run without a valid JSON after this long is given up on.
 const GIVE_UP_MS = 5 * 60000;
 // Read by bento-inbox: [{ name, file, at }], sessions to settle once `file` exists and the agent is done.
-const SETTLE = "bento-reviews.settle";
+const SETTLE = "bento-prs.settle";
 const KEEP_DAYS = 7;
 
 const prefix = pr => `${pr.ref.replace(/[/#]/g, "-")}-`;

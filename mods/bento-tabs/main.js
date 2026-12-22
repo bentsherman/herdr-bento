@@ -380,7 +380,7 @@ export default class Tabs extends View {
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
         .when(panelIcons && enabled.includes("automations"), el => el.child(panelButton("automations", "Automations", "mods/bento-inbox/icons/zap.svg")))
-        .when(panelIcons && enabled.includes("review"), el => el.child(panelButton("review", "PRs", "mods/bento-reviews/icons/pr.svg")))
+        .when(panelIcons && enabled.includes("review"), el => el.child(panelButton("review", "PRs", "mods/bento-prs/icons/pr.svg")))
         .when(panelIcons && enabled.includes("worktrees"), el => el.child(panelButton("worktrees", "Worktrees", "mods/bento-worktrees/icons/git-branch.svg")))
         .when(panelIcons && enabled.includes("usage"), el => el.child(panelButton("usage", "Usage", "mods/bento-usage/icons/gauge.svg"))));
   }

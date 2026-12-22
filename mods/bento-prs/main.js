@@ -6,7 +6,7 @@ import { PrPage } from "./page.js";
 import { openPrInZed } from "./checkout.js";
 import { checking, exec, openOverlay, theme } from "herdr";
 
-const ICONS = "mods/bento-reviews/icons";
+const ICONS = "mods/bento-prs/icons";
 const FIELDS = "number,repository,title,author,updatedAt,url";
 const QUERIES = [
   { id: "review", label: "Needs your review", args: ["user-review-requested:@me", "--draft=false"] },
@@ -150,13 +150,13 @@ export default class Reviews extends View {
     const header = h_flex().h(36).px(12).gap(8).flex_none().items_center()
       .child(div().text_size(12.5).font_medium().text_color(t.foreground).child("PRs"))
       .child(div().flex_1())
-      .child(h_flex().id("bento-reviews-refresh").size(22).rounded(5).items_center().justify_center()
+      .child(h_flex().id("bento-prs-refresh").size(22).rounded(5).items_center().justify_center()
         .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
         .tooltip(this.updated ? `Refresh (updated ${new Date(this.updated).toLocaleTimeString()})` : "Refresh")
         .on_click((_e, cx) => { this.tried = 0; this.refresh(cx); })
         .child(svg(`${ICONS}/refresh.svg`).size(13).when(this.loading, el => el.spin(900))));
     const note = text => div().px(12).py(8).text_size(12).text_color(t.dim).child(text);
-    const body = v_flex().id("bento-reviews-list").flex_1().min_h(0).px(4).pb(8).gap(1).overflow_y_scrollbar().mode("hover");
+    const body = v_flex().id("bento-prs-list").flex_1().min_h(0).px(4).pb(8).gap(1).overflow_y_scrollbar().mode("hover");
     if (this.error) return v_flex().size_full().child(header).child(body.child(note(`Couldn't load: ${this.error}`)));
     if (!this.groups) return v_flex().size_full().child(header).child(body.child(note("Loading…")));
     const rows = [];

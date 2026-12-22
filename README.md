@@ -38,7 +38,7 @@ Bento is built around one person's setup:
 - Repos at `~/repos/<org>/<repo>` and worktrees at `~/worktrees/<org>/<repo>/<branch>`. Sessions start in `~/repos/home` by default.
 - Claude Code with a WorktreeCreate hook that creates worktrees at that path (for New session's branch field).
 - `gh` (authenticated), `jq`, `python3`, `git` and [Zed](https://zed.dev) on `PATH`. `bin/wt-status` and `bin/wt-prune` must be on `PATH` for the Worktrees panel.
-- Optional, for syntax colours in PR diffs: the [tree-sitter CLI](https://tree-sitter.github.io/tree-sitter/creating-parsers/1-getting-started.html) (e.g. `npm install -g tree-sitter-cli`) and a C compiler. Grammars are fetched and built on first use; languages from installed Zed extensions are picked up automatically, others come from `mods/bento-reviews/languages.js`.
+- Optional, for syntax colours in PR diffs: the [tree-sitter CLI](https://tree-sitter.github.io/tree-sitter/creating-parsers/1-getting-started.html) (e.g. `npm install -g tree-sitter-cli`) and a C compiler. Grammars are fetched and built on first use; languages from installed Zed extensions are picked up automatically, others come from `mods/bento-prs/languages.js`.
 
 ## Install
 

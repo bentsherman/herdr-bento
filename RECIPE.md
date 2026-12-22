@@ -59,6 +59,7 @@ Left to right: a 268px sidebar, the work column, and a 0px invisible block (`ben
     - Conversation: a reviewers box, then timeline cards (description, comments, reviews).
     - Checks: a table with each check's state dot and duration. Colours: pass `#3fb950`, fail `#f85149`, pending `#d29922`, skipped `#6e7681`.
     - Files: a folder tree (220–600px wide, sized to the longest name) beside a single-file diff. The diff has 20px rows in 12px monospace, old and new line numbers, and green/red row tints.
+    - Steps: the same diff regrouped by an agent into explained steps. A 380px step list (Overview first; the selected step shows its text) sits beside that step's hunks, under a row per file. Has a Generate/Regenerate button, and an amber banner when the PR has changed since.
   - **Bar above the diff:** tree toggle, ‹ › (previous and next file), the path, Full file (only for a local diff), and a source label ("local", "GitHub", "local · highlighting…" or "local · plain").
 - **Worktrees.** Repos as headings. Under each, one row per checkout:
   - a branch icon, the name (or "main") with the branch beneath, and chips: "N changed", "N unpushed", "#N open|draft|merged|closed", the sessions running there, "finished";
@@ -140,7 +141,7 @@ root (row)
 │  │  │     └─ panel-body  stack
 │  │  │        files (files {bare}), changes (changes {bare}),
 │  │  │        automations (bento-inbox {part: "automations"}),
-│  │  │        review (bento-reviews), usage (bento-usage), worktrees (bento-worktrees)
+│  │  │        review (bento-prs), usage (bento-usage), worktrees (bento-worktrees)
 │  │  └─ sheet-right-margin row 8px
 │  └─ work-bottom       row 32px → bento-stats block
 └─ bento-keys           block 0px    bento-inbox {part: "keys"}
@@ -153,7 +154,7 @@ root (row)
 | `bento-inbox` | One mod with several roles, chosen by `props.part`: `inbox` (sidebar), `keys` (receives commands and runs timers), `session`, `cleanup` and `switcher` (dialogs), and `automations` (panel). Files: `main.js`, `session.js`, `automations.js`, `sleep.js`, `cleanup.js`, `util.js`. Commands: `settle`, `cleanup`, `zed`, `session`, `next`, `prev`, `zen`. |
 | `bento-tabs` | A clone of `sheet-tabs` with no tab element, no overflow chips, no + button and no window buttons. `enabled = ["automations", "review", "worktrees", "usage"]`. Commands: `automations`, `prs`, `worktrees`, `usage`. Hides `main` while a panel shows. |
 | `bento-top` | The sidebar's top row. `sidebar.js` is copied from `sheet-side`. |
-| `bento-reviews` | PRs. Files: `main.js` (the list), `preview.js` (loading), `page.js` (the page), `syntax.js` and `languages.js` (tree-sitter), `checkout.js` (Open in Zed), `avatars.js`. |
+| `bento-prs` | PRs. Files: `main.js` (the list), `preview.js` (loading), `page.js` (the page), `syntax.js` and `languages.js` (tree-sitter), `checkout.js` (Open in Zed), `avatars.js`, `walkthrough.js`, `hunks.js` and `check.py` (the Steps tab). |
 | `bento-worktrees` | Runs `wt-prune --dry-run --json` and draws the result. |
 | `bento-usage` | `probe.py` starts a promptless `claude -p --input-format stream-json` with no session persistence, MCP or hooks, and sends the `get_usage` control request. |
 | `bento-stats` | Reads `/proc/stat`, `/proc/meminfo` and `df -Pk /` in one `sh` call every 5 seconds while `window().visible`. |
@@ -229,7 +230,7 @@ root (row)
 - **Reserve the height of hover buttons.** In Worktrees rows, a fixed 22px-high slot for the hover actions keeps the row from growing when they appear.
 
 **The PR page**
-- **`image()` only loads files inside the app folder**, so avatars are cached in `data/bento-reviews/avatars/`.
+- **`image()` only loads files inside the app folder**, so avatars are cached in `data/bento-prs/avatars/`.
 - **`TextView.markdown` shows HTML as literal text.** Strip HTML from PR bodies. Headings render at normal weight.
 - **Local diffs:**
   - `git fetch origin pull/N/head <base>` only when `headRefOid` or `baseRefOid` is missing locally, then `git diff -M base...head`;

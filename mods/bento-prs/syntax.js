@@ -1,12 +1,12 @@
 // Syntax colours for diffs with tree-sitter, the way GitHub does it: each whole file version is
 // highlighted, then diff rows take the colours of their line. Languages come from installed Zed
 // extensions first (their grammar pin and highlights.scm), then from languages.js. Grammars are
-// built once with the tree-sitter CLI into data/bento-reviews/grammars.
+// built once with the tree-sitter CLI into data/bento-prs/grammars.
 import * as fs from "fs/promises";
 import { appHome, exec, home } from "herdr";
 import { LANGUAGES } from "./languages.js";
 
-const DIR = () => `${appHome()}/data/bento-reviews/grammars`;
+const DIR = () => `${appHome()}/data/bento-prs/grammars`;
 const ZED_DIRS = () => [`${home()}/.local/share/zed/extensions/installed`, `${home()}/Library/Application Support/Zed/extensions/installed`];
 
 // Capture names to theme colours; a name falls back to its prefix (function.call -> function).

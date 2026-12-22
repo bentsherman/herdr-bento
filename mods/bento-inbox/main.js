@@ -29,7 +29,7 @@ const SNOOZES = "bento-inbox.snoozes", PINS = "bento-inbox.pins";
 // The open switcher: { at: index into switchList(), overlay: its id, alive: its last heartbeat }.
 const SWITCH = "bento-inbox.switch";
 // Background sessions other mods want settled when they finish: [{ name (the tab's), file, at }].
-const AUTO_SETTLE = "bento-reviews.settle", AUTO_SETTLE_MS = 3600000;
+const AUTO_SETTLE = "bento-prs.settle", AUTO_SETTLE_MS = 3600000;
 const loadSnoozes = () => ({ ...(shared(SNOOZES) ?? {}) });
 const saveSnoozes = map => setShared(SNOOZES, map);
 const loadPins = () => [...(shared(PINS) ?? [])];

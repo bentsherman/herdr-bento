@@ -7,7 +7,7 @@ import { loadDiff, loadFullFile } from "./preview.js";
 import { colorOf, highlight, segments } from "./syntax.js";
 import { generate, loadWalkthrough } from "./walkthrough.js";
 
-const ICONS = "mods/bento-reviews/icons";
+const ICONS = "mods/bento-prs/icons";
 // GitHub's own colours, the same in every theme so they read as GitHub's.
 const GH = { open: "#238636", merged: "#8957e5", closed: "#da3633", draft: "#6e7681", pass: "#3fb950", fail: "#f85149", pending: "#d29922", skip: "#6e7681" };
 const STATUS = { open: ["Open", "pr"], draft: ["Draft", "pr"], merged: ["Merged", "merge"], closed: ["Closed", "pr"] };

@@ -14,7 +14,7 @@ Every piece of state Bento keeps past a frame. Add a row here when you add one.
 | `bento-inbox.zen` | Zen | Layout ids Zen hid, or null when Zen is off. |
 | `bento-inbox.automations` | Automations editor | `[{id, name, task, agent: {key, name, run}, folder, branch, ran}]`; `ran` is the last Run (ms). |
 | `bento-inbox.switch` | Switcher | `{at, overlay, alive}` while the switcher is open; null otherwise. |
-| `bento-reviews.settle` | `walkthrough.js`; the Inbox removes | `[{name, file, at}]`: walkthrough sessions to settle once `file` exists and the agent is done. Dropped after an hour. |
+| `bento-prs.settle` | `walkthrough.js`; the Inbox removes | `[{name, file, at}]`: walkthrough sessions to settle once `file` exists and the agent is done. Dropped after an hour. |
 | `bento-reports.files` | `bento-reports` | Tab id -> Markdown file shown in that tab's Report pane. Gone tabs are pruned. |
 | `["sidebar.width","bento"]` | `bento-top`, `bento-tabs` (`sidebar.js`) | Sidebar width in px. |
 
@@ -34,9 +34,9 @@ Every piece of state Bento keeps past a frame. Add a row here when you add one.
 
 ## Files in the app folder
 
-- `data/bento-reviews/grammars/`: built tree-sitter grammars (`<lang>-<rev>.so`) and downloaded `highlights.scm` files, reused across PRs. Delete a file to rebuild it. Not tracked by git.
-- `data/bento-reviews/avatars/<login>.png`: GitHub avatars for the PR page, downloaded once and never refreshed (delete one to fetch it again). Not tracked by git.
-- `data/bento-reviews/walkthroughs/<org>-<repo>-<number>-<ms>.{diff,json}`: PR walkthroughs and the labelled diffs they were written for, one pair per Generate. Generate deletes files not opened for 7 days. Not tracked by git.
+- `data/bento-prs/grammars/`: built tree-sitter grammars (`<lang>-<rev>.so`) and downloaded `highlights.scm` files, reused across PRs. Delete a file to rebuild it. Not tracked by git.
+- `data/bento-prs/avatars/<login>.png`: GitHub avatars for the PR page, downloaded once and never refreshed (delete one to fetch it again). Not tracked by git.
+- `data/bento-prs/walkthroughs/<org>-<repo>-<number>-<ms>.{diff,json}`: PR walkthroughs and the labelled diffs they were written for, one pair per Generate. Generate deletes files not opened for 7 days. Not tracked by git.
 
 ## Outside Herdr
 
