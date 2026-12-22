@@ -47,6 +47,7 @@ export default class Reviews extends View {
     this.preview = null;
     this.handle = cx.focus_handle();
     this.treeScroll = ScrollHandle.new();
+    this.stepScroll = ScrollHandle.new();
   }
 
   refresh(cx) {
@@ -83,6 +84,8 @@ export default class Reviews extends View {
     preview.newSession = () => openOverlay({ mod: "bento-inbox", kind: "dialog", width: 600, height: 300,
       props: { part: "session", text: task ?? `Review ${pr.url}` } });
     preview.treeScroll = this.treeScroll;
+    preview.stepScroll = this.stepScroll;
+    preview.shown = () => this.preview === preview;
     preview.page = new PrPage(preview);
     cx.notify();
     cx.spawn(async cx => {
@@ -98,11 +101,11 @@ export default class Reviews extends View {
       : p.page.render(t, cx);
     const button = (id, label, tip, click) => div().id(id).px(6).py(2).rounded(4).cursor_pointer().text_size(12)
       .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(tip).on_click(click).child(label);
-    // On the Files tab: j / k step through files, t shows or hides the file tree.
+    // On the Files and Steps tabs: j / k move through files or steps, t shows or hides the side pane.
     return div().relative().flex_1().min_w(0).h_full().min_h(0).border_l(1).border_color(t.border)
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
-        if (p.page.tab !== "files" || e.modifiers?.control || e.modifiers?.alt || e.modifiers?.platform) return;
+        if (!["files", "steps"].includes(p.page.tab) || e.modifiers?.control || e.modifiers?.alt || e.modifiers?.platform) return;
         if (e.key === "j" || e.key === "k") { p.page.step(e.key === "j" ? 1 : -1, cx); cx.stop_propagation(); }
         else if (e.key === "t") { p.page.toggleTree(cx); cx.stop_propagation(); }
       })

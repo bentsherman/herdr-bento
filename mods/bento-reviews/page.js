@@ -1,10 +1,11 @@
-// The PR page beside the list: header, then Conversation / Checks / Files tabs.
+// The PR page beside the list: header, then Conversation / Checks / Files / Steps tabs.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar, v_virtual_list } from "gpui-base";
 import { exec, settings } from "herdr";
 import { avatar } from "./avatars.js";
 import { loadDiff, loadFullFile } from "./preview.js";
 import { colorOf, highlight, segments } from "./syntax.js";
+import { generate, loadWalkthrough } from "./walkthrough.js";
 
 const ICONS = "mods/bento-reviews/icons";
 // GitHub's own colours, the same in every theme so they read as GitHub's.
@@ -20,6 +21,7 @@ const REVIEW = {
 const CHECK = { pass: "check", fail: "x", pending: "dot", skip: "skip" };
 // Diff rows have one fixed height so the list only draws what's on screen.
 const DIFF_SIZE = 12, ROW_H = 20, CHAR_W = DIFF_SIZE * 0.62, GUTTER = 38;
+const STEPS_W = 380, POLL_MS = 3000;
 const FILE_TINT = { added: GH.pass, deleted: GH.fail, renamed: GH.pending };
 
 const icon = (name, size, color) => svg(`${ICONS}/${name}.svg`).size(size).flex_none().text_color(color);
@@ -47,6 +49,10 @@ export class PrPage {
     this.full = {};
     // Path -> "loading", { old, new } line captures, { none } or { error }.
     this.hl = {};
+    // Steps tab: the walkthrough, and the step in view (-1 is the overview).
+    this.walk = null;
+    this.walkError = null;
+    this.at = -1;
   }
 
   md(id, text, size = 13.5) {
@@ -56,7 +62,10 @@ export class PrPage {
 
   select(tab, cx) {
     this.tab = tab;
-    if (tab === "files" && !this.diff && !this.diffError) this.loadDiff(cx);
+    if (tab === "files" || tab === "steps") {
+      if (!this.diff && !this.diffError) this.loadDiff(cx);
+      else if (tab === "steps" && this.diff && this.diff !== "loading") this.loadWalk(cx);
+    }
     cx.notify();
   }
 
@@ -68,6 +77,7 @@ export class PrPage {
       try { this.diff = await loadDiff(this.p.data); }
       catch (e) { this.diff = null; this.diffError = String(e?.message ?? e); }
       cx.notify();
+      if (this.diff && this.tab === "steps") this.loadWalk(cx);
     });
   }
 
@@ -104,7 +114,8 @@ export class PrPage {
     return h_flex().items_end().border_b(1).border_color(t.border)
       .child(tab("conversation", "Conversation", pr.events.length))
       .child(tab("checks", "Checks", failed || pr.checks.length, failed > 0))
-      .child(tab("files", "Files", pr.changedFiles));
+      .child(tab("files", "Files", pr.changedFiles))
+      .child(tab("steps", "Steps", this.walk?.steps?.length ?? 0));
   }
 
   card(t, id, who, verb, at, body, cx, accent) {
@@ -193,8 +204,54 @@ export class PrPage {
     return out;
   }
 
-  // Moves through files in tree order.
+  // Loads the walkthrough, checking again every few seconds while a session is writing it.
+  loadWalk(cx) {
+    if (this.walkLoading) return;
+    this.walkLoading = true;
+    cx.spawn(async cx => {
+      try {
+        const path = this.walk?.path;
+        this.walk = await loadWalkthrough(this.p.data, this.diff.files, this.walk?.steps ? this.walk : null);
+        if (path && this.walk.path !== path) this.at = -1;
+        this.walkError = null;
+      } catch (e) { this.walkError = String(e?.message ?? e); }
+      this.walkLoading = false;
+      if (this.walk?.working && !this.polling) {
+        this.polling = true;
+        cx.timer.after(POLL_MS, cx => {
+          this.polling = false;
+          if (this.p.shown() && this.tab === "steps") this.loadWalk(cx);
+        });
+      }
+      cx.notify();
+    });
+  }
+
+  // A finished walkthrough stays up until the new one is ready.
+  generate(cx) {
+    this.walk = { ...this.walk, working: true };
+    this.walkError = null;
+    cx.notify();
+    cx.spawn(async cx => {
+      try { await generate(this.p.data, this.diff); }
+      catch (e) { this.walk = { ...this.walk, working: false }; this.walkError = String(e?.message ?? e); cx.notify(); return; }
+      this.loadWalk(cx);
+    });
+  }
+
+  goTo(i, cx) {
+    this.at = i;
+    this.p.focus?.();
+    this.p.stepScroll?.scroll_to_item(i + 1);
+    cx.notify();
+  }
+
+  // Moves through steps, or files in tree order.
   step(delta, cx) {
+    if (this.tab === "steps") {
+      if (this.walk?.steps) this.goTo(Math.min(this.walk.steps.length - 1, Math.max(-1, this.at + delta)), cx);
+      return;
+    }
     const files = this.fileList();
     const order = this.tree(files, true).filter(r => r.file).map(r => r.file.path);
     const i = order.indexOf(this.file);
@@ -266,18 +323,29 @@ export class PrPage {
     return div().w(width).flex_none().h_full().min_h(0).border_r(1).border_color(t.border).child(list);
   }
 
-  startHighlight(f, cx) {
-    this.hl[f.path] = "loading";
+  // Colours files one after another, dropping the rest once `wanted` says they're out of view.
+  startHighlight(files, cx, wanted = () => true) {
     const d = this.diff;
     cx.timer.after(0, cx => cx.spawn(async cx => {
-      try {
-        const [o, n] = await Promise.all([
-          f.status === "added" ? null : highlight(d.repo, d.base, f.from ?? f.path),
-          f.status === "deleted" ? null : highlight(d.repo, d.head, f.path)]);
-        this.hl[f.path] = o || n ? { old: o, new: n } : { none: true };
-      } catch (e) { this.hl[f.path] = { error: String(e?.message ?? e) }; }
-      cx.notify();
+      for (const f of files) {
+        if (!wanted()) return;
+        if (this.hl[f.path] !== undefined) continue;
+        this.hl[f.path] = "loading";
+        cx.notify();
+        try {
+          const [o, n] = await Promise.all([
+            f.status === "added" ? null : highlight(d.repo, d.base, f.from ?? f.path),
+            f.status === "deleted" ? null : highlight(d.repo, d.head, f.path)]);
+          this.hl[f.path] = o || n ? { old: o, new: n } : { none: true };
+        } catch (e) { this.hl[f.path] = { error: String(e?.message ?? e) }; }
+        cx.notify();
+      }
     }));
+  }
+
+  colors(path) {
+    const s = this.hl[path];
+    return s && s !== "loading" && !s.error && !s.none ? s : null;
   }
 
   code(t, r, hl) {
@@ -292,7 +360,8 @@ export class PrPage {
   }
 
   diffRow(t, r, hl) {
-    if (r.kind === "@") return div().w_full().h(ROW_H).flex_none().px(12).truncate().bg(t.raised).text_color(t.dim).child(r.text ? `@@ ${r.text}` : "@@");
+    if (r.kind === "@") return div().w_full().h(ROW_H).flex_none().px(12).truncate().bg(r.changed ? GH.pending + "33" : t.raised)
+      .text_color(r.changed ? t.foreground : t.dim).child(`@@ ${r.changed ? "[changed since this walkthrough] " : ""}${r.text}`);
     const num = v => div().w(GUTTER).flex_none().text_right().text_color(t.dim).child(v === undefined ? "" : String(v));
     return h_flex().w_full().h(ROW_H).flex_none().gap(8)
       .when(r.kind === "+", el => el.bg(GH.pass + "22")).when(r.kind === "-", el => el.bg(GH.fail + "22"))
@@ -305,17 +374,12 @@ export class PrPage {
     const local = this.diff?.source === "local";
     const full = this.full[f.path];
     const rows = Array.isArray(full) ? full : f.rows;
-    if (local && f.rows && this.hl[f.path] === undefined) this.startHighlight(f, cx);
+    if (local && f.rows && this.hl[f.path] === undefined) this.startHighlight([f], cx);
     const state = local ? this.hl[f.path] : undefined;
-    const hl = state && state !== "loading" && !state.error && !state.none ? state : null;
+    const hl = this.colors(f.path);
     const label = !local ? "GitHub" : state === "loading" ? "local · highlighting…" : state?.error ? "local · plain" : "local";
-    const button = (id, label, tip, on, click) => div().id(id).px(7).py(2).rounded(5).cursor_pointer().text_size(11.5)
-      .text_color(on ? t.foreground : t.muted).when(on, el => el.bg(t.raised)).hover(s => s.bg(t.hover).text_color(t.foreground))
-      .tooltip(tip).on_click(click).child(label);
-    const bar = h_flex().h(34).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border)
-      .child(div().id("bento-pr-tree-toggle").size(22).flex_none().rounded(5).flex().items_center().justify_center().cursor_pointer()
-        .when(this.treeOpen, el => el.bg(t.raised)).hover(s => s.bg(t.hover)).tooltip(this.treeOpen ? "Hide files (t)" : "Show files (t)")
-        .on_click((_e, cx) => this.toggleTree(cx)).child(icon("panel-left", 14, this.treeOpen ? t.foreground : t.muted)))
+    const button = (...args) => this.button(t, ...args);
+    const bar = this.bar(t)
       .child(button("bento-pr-prev", "‹", "Previous file (k)", false, (_e, cx) => this.step(-1, cx)))
       .child(button("bento-pr-next", "›", "Next file (j)", false, (_e, cx) => this.step(1, cx)))
       .child(div().flex_1().min_w(0).truncate().font_family(settings().font_family).text_size(12).text_color(t.foreground)
@@ -326,15 +390,122 @@ export class PrPage {
     const note = text => div().px(14).py(12).text_size(12).text_color(t.muted).child(text);
     if (!rows) return v_flex().flex_1().min_w(0).child(bar).child(note(this.diff === "loading" ? "Loading diff…" : "No diff for this file."));
     if (!rows.length) return v_flex().flex_1().min_w(0).child(bar).child(note("Binary file or rename only."));
-    rows.longest ??= rows.reduce((n, r) => Math.max(n, r.text.length), 0);
     const id = `bento-pr-diff-${this.p.version}-${f.path}-${Array.isArray(full) ? "full" : "diff"}`;
-    return v_flex().flex_1().min_w(0).h_full().min_h(0).child(bar)
-      .child(div().flex_1().min_h(0).relative().font_family(settings().font_family).text_size(DIFF_SIZE)
-        .child(div().id(`${id}-x`).size_full().overflow_x_scrollbar()
-          .child(div().w_full().min_w(Math.ceil(rows.longest * CHAR_W) + GUTTER * 2 + 60).h_full()
-            .child(v_virtual_list(id, rows.length, ROW_H, i => String(i),
-              range => rows.slice(range.start, range.end).map(r => this.diffRow(t, r, hl))).size_full())))
-        .child(Scrollbar.vertical(id).viewport_from_layout().absolute().inset_0()));
+    return v_flex().flex_1().min_w(0).h_full().min_h(0).child(bar).child(this.diffList(id, rows, r => this.diffRow(t, r, hl)));
+  }
+
+  button(t, id, label, tip, on, click) {
+    return div().id(id).px(7).py(2).rounded(5).cursor_pointer().text_size(11.5)
+      .text_color(on ? t.foreground : t.muted).when(on, el => el.bg(t.raised)).hover(s => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(tip).on_click(click).child(label);
+  }
+
+  // The start of the bar above a diff: the side pane toggle.
+  bar(t) {
+    const what = this.tab === "steps" ? "steps" : "files";
+    return h_flex().h(34).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border)
+      .child(div().id("bento-pr-tree-toggle").size(22).flex_none().rounded(5).flex().items_center().justify_center().cursor_pointer()
+        .when(this.treeOpen, el => el.bg(t.raised)).hover(s => s.bg(t.hover)).tooltip(`${this.treeOpen ? "Hide" : "Show"} ${what} (t)`)
+        .on_click((_e, cx) => this.toggleTree(cx)).child(icon("panel-left", 14, this.treeOpen ? t.foreground : t.muted)));
+  }
+
+  // Rows are rebuilt every frame and can't have handlers of their own, so clicks come through `click(row, cx)`.
+  diffList(id, rows, draw, click) {
+    rows.longest ??= rows.reduce((n, r) => Math.max(n, r.text.length), 0);
+    return div().flex_1().min_h(0).relative().font_family(settings().font_family).text_size(DIFF_SIZE)
+      .child(div().id(`${id}-x`).size_full().overflow_x_scrollbar()
+        .child(div().w_full().min_w(Math.ceil(rows.longest * CHAR_W) + GUTTER * 2 + 60).h_full()
+          .child(v_virtual_list(id, rows.length, ROW_H, i => String(i),
+            range => rows.slice(range.start, range.end).map(r => draw(r))).size_full()
+            .when(Boolean(click), el => el.on_item_click((key, cx) => click(rows[+key], cx))))))
+      .child(Scrollbar.vertical(id).viewport_from_layout().absolute().inset_0());
+  }
+
+  // Overview, then every step; the one in view shows its summary, which stays put while its diff scrolls.
+  stepsPane(t) {
+    const row = (i, title, meta, s) => {
+      const on = this.at === i;
+      return v_flex().flex_none().border_b(1).border_color(t.border).when(on, el => el.bg(t.surface))
+        .child(h_flex().id(`bento-pr-step-${i}`).px(12).py(7).gap(8).items_start().cursor_pointer().text_size(12.5)
+          .when(on, el => el.bg(t.selected)).hover(x => x.bg(t.hover)).on_click((_e, cx) => this.goTo(i, cx))
+          .child(div().w(18).flex_none().text_right().text_color(t.dim).child(i < 0 ? "" : String(i + 1)))
+          .child(div().flex_1().min_w(0).text_color(on ? t.foreground : t.muted).child(title))
+          .child(h_flex().flex_none().gap(5).text_size(11).text_color(t.dim).children(meta)))
+        .when(on && Boolean(s), el => el.child(div().px(14).py(10).child(this.md(`step-${i}`, s?.summary ?? "", 13))));
+    };
+    const { steps } = this.walk;
+    return div().w(STEPS_W).flex_none().h_full().min_h(0).border_r(1).border_color(t.border)
+      .child(v_flex().id(`bento-pr-steps-${this.p.version}`).when(Boolean(this.p.stepScroll), el => el.track_scroll(this.p.stepScroll))
+        .size_full().overflow_y_scrollbar()
+        .child(row(-1, "Overview", [`${steps.length} steps`], null))
+        .children(steps.map((s, i) => row(i, s.title, [
+          s.additions > 0 && div().text_color(GH.pass).child(`+${s.additions}`),
+          s.deletions > 0 && div().text_color(GH.fail).child(`−${s.deletions}`)].filter(Boolean), s))));
+  }
+
+  steps(t, cx) {
+    const w = this.walk, ready = Boolean(w?.steps);
+    const s = ready ? w.steps[this.at] : null;
+    const bar = this.bar(t).when(ready, el => el
+      .child(this.button(t, "bento-pr-prev", "‹", "Previous step (k)", false, (_e, cx) => this.step(-1, cx)))
+      .child(this.button(t, "bento-pr-next", "›", "Next step (j)", false, (_e, cx) => this.step(1, cx)))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(s ? `${this.at + 1}. ${s.title}` : "Overview"))
+      .when(Boolean(s), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`${s?.files.length} ${s?.files.length === 1 ? "file" : "files"}`)))
+      .child(w.working ? div().flex_none().px(7).text_size(11.5).text_color(t.dim).child("Regenerating…")
+        : this.button(t, "bento-pr-regenerate", "Regenerate", "Write a new walkthrough of the current diff", false, (_e, cx) => this.generate(cx))));
+    const n = (k, what) => k > 0 && `${k} ${k === 1 ? "hunk" : "hunks"} ${what}`;
+    const drift = ready && [n(w.changed, "changed"), n(w.added, "added")].filter(Boolean).join(" and ");
+    const warning = this.walkError ? `Walkthrough failed: ${this.walkError}` : w?.failed ? "The last walkthrough didn't finish; this is the one before."
+      : drift ? `The PR's diff has moved on since this walkthrough: ${drift}. The code shown is current, but the explanations may not be.` : null;
+    const page = body => v_flex().flex_1().min_w(0).h_full().min_h(0).child(bar)
+      .when(ready && Boolean(warning), el => el.child(div().flex_none().px(12).py(6).bg(GH.pending + "22").border_b(1).border_color(t.border)
+        .text_size(12).text_color(t.foreground).child(warning ?? "")))
+      .child(body);
+    if (!ready) return h_flex().flex_1().min_h(0).child(page(this.noWalk(t)));
+    let body;
+    if (!s) {
+      body = div().id(`bento-pr-overview-${this.p.version}`).flex_1().min_h(0).overflow_y_scrollbar().px(18).py(14)
+        .child(div().max_w(760).child(this.md("overview", w.summary)));
+    } else {
+      const at = this.at;
+      if (this.diff.source === "local" && this.hlStep !== s) {
+        this.hlStep = s;
+        this.startHighlight(s.files, cx, () => this.at === at);
+      }
+      // Each row takes the colours of the file it's under.
+      if (!s.owned) { let f = null; for (const r of s.rows) { if (r.kind === "file") f = r.file; else r.path = f.path; } s.owned = true; }
+      body = this.diffList(`bento-pr-step-diff-${this.p.version}-${at}`, s.rows, r => r.kind === "file" ? this.fileRow(t, r.file) : this.diffRow(t, r, this.colors(r.path)),
+        (r, cx) => { if (r.kind === "file") this.openFile(r.file, cx); });
+    }
+    return h_flex().flex_1().min_h(0).when(this.treeOpen, el => el.child(this.stepsPane(t))).child(page(body));
+  }
+
+  // From a file's row in a step to its whole diff.
+  openFile(f, cx) {
+    this.file = f.path;
+    this.p.focus?.();
+    this.select("files", cx);
+    this.scrollTree(this.fileList());
+  }
+
+  fileRow(t, f) {
+    return h_flex().w_full().h(ROW_H).flex_none().px(12).gap(8).items_center().bg(t.selected).cursor_pointer()
+      .child(div().truncate().font_medium().text_color(FILE_TINT[f.status] ?? t.foreground).child(f.from ? `${f.from} → ${f.path}` : f.path));
+  }
+
+  noWalk(t) {
+    const w = this.walk, working = w?.working;
+    const note = text => div().text_size(12.5).text_color(t.muted).child(text);
+    const box = v_flex().px(18).py(16).gap(12).items_start();
+    if (this.walkError) box.child(div().text_size(12.5).text_color(t.blocked).child(`Walkthrough failed: ${this.walkError}`));
+    if (!this.diff || this.diff === "loading" || (!w && !this.walkError)) return box.child(note("Loading…"));
+    return box
+      .child(note(working ? "The walkthrough is being written in a background tab. It opens here when it's ready."
+        : w?.failed ? "The last walkthrough didn't finish."
+        : "Regroup this diff into explained steps."))
+      .child(h_flex().id("bento-pr-generate").h(28).px(12).items_center().rounded(6).cursor_pointer().text_size(12.5).font_medium()
+        .bg(working ? t.raised : t.solid).text_color(working ? t.muted : t.solid_foreground)
+        .hover(s => s.opacity(0.88)).on_click((_e, cx) => this.generate(cx)).child(working ? "Start again" : "Generate"));
   }
 
   files(t, cx) {
@@ -352,7 +523,8 @@ export class PrPage {
   render(t, cx) {
     const pr = this.p.data;
     const top = v_flex().flex_none().gap(14).pl(18).pr(72).pt(14).child(this.header(t, pr, cx)).child(this.tabs(t, pr));
-    if (this.tab === "files") return v_flex().size_full().min_h(0).child(top).child(this.files(t, cx));
+    if (this.tab === "files" || this.tab === "steps") return v_flex().size_full().min_h(0).child(top)
+      .child(this.tab === "steps" && !this.diffError ? this.steps(t, cx) : this.files(t, cx));
     return v_flex().size_full().min_h(0).child(top)
       .child(div().id(`bento-pr-body-${this.tab}-${this.p.version}`).flex_1().min_h(0).overflow_y_scrollbar().px(18).py(14)
         .child(this.tab === "checks" ? this.checks(t, pr) : this.conversation(t, pr, cx)));

@@ -4,6 +4,7 @@
 // "session" the New session prompt.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popup } from "gpui-base";
+import * as fs from "fs/promises";
 import { agents, checking, closeOverlay, exec, focused, home, layout, nextCommand, openOverlay, panes, props, run, setAgentOrder, setShared, shared, spaces, theme, window } from "herdr";
 import { ICONS, agentName, where, appIcon, button, iconButton, mark, openInZed } from "./util.js";
 import { CleanUp, closeStale } from "./cleanup.js";
@@ -27,6 +28,8 @@ const rank = { blocked: 0, done: 1, working: 2, idle: 3 };
 const SNOOZES = "bento-inbox.snoozes", PINS = "bento-inbox.pins";
 // The open switcher: { at: index into switchList(), overlay: its id, alive: its last heartbeat }.
 const SWITCH = "bento-inbox.switch";
+// Background sessions other mods want settled when they finish: [{ name (the tab's), file, at }].
+const AUTO_SETTLE = "bento-reviews.settle", AUTO_SETTLE_MS = 3600000;
 const loadSnoozes = () => ({ ...(shared(SNOOZES) ?? {}) });
 const saveSnoozes = map => setShared(SNOOZES, map);
 const loadPins = () => [...(shared(PINS) ?? [])];
@@ -118,6 +121,20 @@ function settle(tabId) {
   run("tab.settle", { id: tabId });
   const tab = spaces().flatMap(s => s.tabs).find(t => t.id === tabId);
   for (const a of mine) sleep(a, agentName(a, tab));
+}
+
+// Settles each once its file is written and its agent is done, unless its tab is in view. Forgotten after an hour.
+async function settleFinished() {
+  const finished = new Set();
+  for (const e of shared(AUTO_SETTLE) ?? []) {
+    if (Date.now() - e.at > AUTO_SETTLE_MS) { finished.add(e.file); continue; }
+    if (!await fs.exists(e.file)) continue;
+    const tab = spaces().flatMap(s => s.tabs).find(t => t.name === e.name && !t.settled && ["done", "idle"].includes(t.status));
+    if (!tab) continue;
+    finished.add(e.file);
+    if (focused()?.tab !== tab.id) settle(tab.id);
+  }
+  if (finished.size) setShared(AUTO_SETTLE, (shared(AUTO_SETTLE) ?? []).filter(e => !finished.has(e.file)));
 }
 
 function age(ms) {
@@ -274,6 +291,7 @@ export default class BentInbox extends View {
     if (this.part === "keys" && !checking()) {
       cx.timer.after(30000, () => closeStale());
       cx.timer.every(600000, () => closeStale());
+      cx.timer.every(2000, () => { if (!this.settling) { this.settling = true; settleFinished().catch(() => {}).finally(() => { this.settling = false; }); } });
       cx.spawn(async cx => {
         for (;;) {
           const command = await nextCommand();
