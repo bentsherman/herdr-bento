@@ -11,7 +11,7 @@ import { CleanUp, closeStale } from "./cleanup.js";
 import { NewSession } from "./session.js";
 import { Automations } from "./automations.js";
 import { sleep, sleepers, wakeUnsettled } from "./sleep.js";
-import { Launcher, cancel, pending, start } from "./pending.js";
+import { cancel, pending, start, startNext } from "./pending.js";
 
 
 const PR_TTL = 5 * 60 * 1000;
@@ -304,11 +304,10 @@ export default class BentInbox extends View {
     if (this.part === "keys" && !checking()) {
       cx.timer.after(30000, () => closeStale());
       cx.timer.every(600000, () => closeStale());
-      const launcher = new Launcher();
       cx.timer.every(2000, () => {
         if (this.launching) return;
         this.launching = true;
-        launcher.tick().catch(e => console.error("bento-inbox pending", e)).finally(() => { this.launching = false; });
+        startNext().catch(e => console.error("bento-inbox pending", e)).finally(() => { this.launching = false; });
       });
       cx.timer.every(2000, () => { if (!this.settling) { this.settling = true; settleFinished().catch(() => {}).finally(() => { this.settling = false; }); } });
       cx.spawn(async cx => {

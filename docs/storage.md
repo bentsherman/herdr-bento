@@ -11,6 +11,7 @@ Every piece of state Bento keeps past a frame. Add a row here when you add one.
 | `bento-inbox.pins` | Inbox | Pin order, newest first (terminal addresses). The pins themselves are Herdr's `terminal.pin`. |
 | `bento-inbox.snoozes` | Inbox | Terminal address -> wake time (ms, 09:00 local). |
 | `bento-inbox.sleeping` | `sleep.js` | Terminal address -> `{id, cwd, name, program, options, at}` for Claude sessions exited on settle. Dropped on resume or when the terminal is gone. |
+| `bento-inbox.threads` | `pending.js` | `[{name, at, others, tab, reported}]`: threads started from the queue, which are what Max threads counts. Dropped when their tab closes. |
 | `bento-inbox.zen` | Zen | Layout ids Zen hid, or null when Zen is off. |
 | `bento-inbox.automations` | Automations editor | `[{id, name, task, agent: {key, name, run}, folder, branch, ran}]`; `ran` is the last Run (ms). |
 | `bento-inbox.switch` | Switcher | `{at, overlay, alive}` while the switcher is open; null otherwise. |

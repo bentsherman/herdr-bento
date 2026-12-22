@@ -205,11 +205,11 @@
         }
       ]
     },
-    "max_agents": {
+    "max_threads": {
       "kind": "choice",
-      "label": "Max agents",
-      "description": "Threads wait under Pending while this many agents are working.",
-      "default": "4",
+      "label": "Max threads",
+      "description": "Queued threads wait under Pending while this many are working. Your own sessions don't count.",
+      "default": "1",
       "choices": [
         {
           "value": "1",
@@ -220,16 +220,12 @@
           "label": "2"
         },
         {
+          "value": "3",
+          "label": "3"
+        },
+        {
           "value": "4",
           "label": "4"
-        },
-        {
-          "value": "6",
-          "label": "6"
-        },
-        {
-          "value": "8",
-          "label": "8"
         },
         {
           "value": "none",

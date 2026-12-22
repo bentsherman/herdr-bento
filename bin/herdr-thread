@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Queue a thread: an independent agent session in its own Herdr tab. Bento starts it once fewer than
-its "Max agents" (Settings > Look) are working; until then it's under Pending in the Inbox.
+"""Queue a thread: an independent agent session in its own Herdr tab. Bento starts it once fewer
+threads than its "Max threads" (Settings > Look) are working; until then it's under Pending in the Inbox.
 
 usage: herdr-thread --name NAME [--folder DIR] [--branch BRANCH] [PROMPT]
 The prompt is read from stdin when left out. --branch starts it in that branch's worktree of the repo."""
