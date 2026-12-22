@@ -1,12 +1,11 @@
 // PR walkthroughs: the diff's hunks regrouped into explained steps, written as JSON by an agent session.
 // Each run is a labelled diff and the JSON written for it, in data/bento-reviews/walkthroughs.
 import * as fs from "fs/promises";
-import { appHome, exec, home, run, setShared, shared, spaces } from "herdr";
+import { appHome, exec, home, knownAgents, run, setShared, shared, spaces } from "herdr";
 import { labelled, place } from "./hunks.js";
 
 const DIR = () => `${appHome()}/data/bento-reviews/walkthroughs`;
 const CHECK = () => `${appHome()}/mods/bento-reviews/check.py`;
-const AGENT = ["claude", "--model", "opus", "--effort", "medium"];
 // A run without a valid JSON after this long is given up on.
 const GIVE_UP_MS = 5 * 60000;
 // Read by bento-inbox: [{ name, file, at }], sessions to settle once `file` exists and the agent is done.
@@ -79,11 +78,14 @@ function shape({ summary, steps }, diff, files) {
 
 // Starts a normal agent session in the background, as a new tab of the home space. The Inbox settles it when it's done.
 export async function generate(pr, diff) {
+  // Herdr lists the agent you start most first; it runs with its own default model and settings.
+  const agent = (await knownAgents()).find(a => a.installed);
+  if (!agent) throw new Error("no agent installed");
   const path = `${DIR()}/${prefix(pr)}${Date.now()}`, folder = `${home()}/repos/home`;
   await fs.mkdir(DIR(), { recursive: true });
   await exec("find", [DIR(), "-type", "f", "-mtime", `+${KEEP_DAYS}`, "-delete"]);
   await fs.writeFile(`${path}.diff`, labelled(diff.files));
-  const args = { argv: AGENT, task: prompt(pr, diff.repo, path), focus: false, folder, name: `Walkthrough ${pr.ref.split("/").pop()}` };
+  const args = { argv: agent.run, task: prompt(pr, diff.repo, path), focus: false, folder, name: `Walkthrough ${pr.ref.split("/").pop()}` };
   const space = spaces().find(s => !s.machine && s.folder === folder) ?? spaces().find(s => !s.machine && s.name === "home");
   try {
     if (space) run("tab.new", { ...args, space: space.id });
