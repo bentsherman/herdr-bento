@@ -37,7 +37,7 @@ export async function sleep(a, name) {
   const fg = x?.foreground;
   if (x?.state !== "live" || !fg?.pid || fg.pid === x.pid || base(fg.argv?.[0]) !== "claude" || !SHELLS.includes(base(x.argv?.[0]))) return;
   let session = null;
-  try { session = JSON.parse(await fs.readFile(`${home()}/.claude/sessions/${fg.pid}.json`)); } catch {}
+  try { session = JSON.parse(await fs.readFile(`${home()}/.claude/sessions/${fg.pid}.json`, "utf8")); } catch {}
   if (session?.pid !== fg.pid || !SESSION_ID.test(session.sessionId ?? "")) return;
   // Unsettled again while looking things up: keep it running.
   if (!spaces().flatMap(s => s.tabs).find(t => t.id === a.tab)?.settled) return;
