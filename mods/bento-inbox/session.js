@@ -20,8 +20,10 @@ export function startSession(task, argv = CLAUDE.run, folder = launchFolder(), n
   try {
     if (space) run("tab.new", { ...args, space: space.id, folder });
     else run("space.new", { ...args, folder, machine: "" });
+    return true;
   } catch (e) {
     notify({ title: "Couldn't start the session", body: String(e?.message ?? e), level: "error" });
+    return false;
   }
 }
 
@@ -40,8 +42,8 @@ export async function launch({ task, argv, agentKey, folder, branch, name }) {
   const repo = branch ? branchRepo(folder, agentKey) : null;
   if (!repo) return startSession(task, argv, folder, name);
   const dir = `${home()}/worktrees/${repo.rel}/${branch.replaceAll("/", "-")}`;
-  if (await fs.exists(dir).catch(() => false)) startSession(task, argv, dir, name);
-  else startSession(task, [...argv, "--worktree", branch], repo.path, name);
+  if (await fs.exists(dir).catch(() => false)) return startSession(task, argv, dir, name);
+  return startSession(task, [...argv, "--worktree", branch], repo.path, name);
 }
 
 // Saved sessions, started from the Automations panel: [{id, name, task, agent: {key, name, run}, folder, branch, ran}].

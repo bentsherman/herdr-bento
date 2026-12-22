@@ -11,6 +11,7 @@ import { CleanUp, closeStale } from "./cleanup.js";
 import { NewSession } from "./session.js";
 import { Automations } from "./automations.js";
 import { sleep, sleepers, wakeUnsettled } from "./sleep.js";
+import { Launcher, cancel, pending, start } from "./pending.js";
 
 
 const PR_TTL = 5 * 60 * 1000;
@@ -164,6 +165,15 @@ export default class BentInbox extends View {
     });
   }
 
+  refreshPending(cx) {
+    cx.spawn(async cx => {
+      const list = await pending().catch(() => this.pending);
+      if (JSON.stringify(list) === JSON.stringify(this.pending)) return;
+      this.pending = list;
+      cx.notify();
+    });
+  }
+
   // Next/previous agent in Inbox order, skipping settled ones (focusing one would unsettle it).
   // With the sidebar shown, goes straight to the next agent; with it hidden, opens the switcher (or moves its pick).
   step(by) {
@@ -282,15 +292,24 @@ export default class BentInbox extends View {
       }
     }
     this.prs = new Map();
+    this.pending = [];
     if (this.part === "inbox" && !checking()) {
       migrateStorage();
       this.refreshPrs(cx);
       cx.timer.every(5000, cx => this.refreshPrs(cx));
+      this.refreshPending(cx);
+      cx.timer.every(2000, cx => this.refreshPending(cx));
       cx.timer.every(2000, () => { if (!this.waking) { this.waking = true; wakeUnsettled().finally(() => { this.waking = false; }); } });
     }
     if (this.part === "keys" && !checking()) {
       cx.timer.after(30000, () => closeStale());
       cx.timer.every(600000, () => closeStale());
+      const launcher = new Launcher();
+      cx.timer.every(2000, () => {
+        if (this.launching) return;
+        this.launching = true;
+        launcher.tick().catch(e => console.error("bento-inbox pending", e)).finally(() => { this.launching = false; });
+      });
       cx.timer.every(2000, () => { if (!this.settling) { this.settling = true; settleFinished().catch(() => {}).finally(() => { this.settling = false; }); } });
       cx.spawn(async cx => {
         for (;;) {
@@ -470,6 +489,27 @@ export default class BentInbox extends View {
       .child(mark(t, a.status));
   }
 
+  // A thread waiting for a free slot (pending.js). It has no tab yet, so the row itself does nothing.
+  pendingRow(t, p) {
+    const id = p.file.split("/").pop();
+    const act = fn => cx => cx.spawn(async cx => { await fn(p); this.refreshPending(cx); });
+    return h_flex().id(`bento-pending-${id}`).h(42).px(8).gap(8).flex_none().items_center().rounded(7).hover(s => s.bg(t.hover))
+      .tooltip(p.task.length > 600 ? `${p.task.slice(0, 600)}…` : p.task)
+      .on_hover((over, cx) => {
+        if (over) this.hovered = id;
+        else if (this.hovered === id) this.hovered = null;
+        cx.notify();
+      })
+      .child(div().w(15).flex_none())
+      .child(v_flex().flex_1().min_w(0).gap(1)
+        .child(div().truncate().text_size(13).text_color(t.muted).child(p.name))
+        .child(div().truncate().text_size(11.5).text_color(p.error ? t.blocked : t.dim)
+          .child(p.error ?? (p.branch ? `${where(p.folder)} · ${p.branch}` : where(p.folder)))))
+      .when(this.hovered === id, el => el.child(h_flex().flex_none().gap(4).items_center()
+        .child(iconButton(t, `bento-start-${id}`, "play", "Start now", act(start)))
+        .child(iconButton(t, `bento-cancel-${id}`, "x", "Cancel", act(cancel)))));
+  }
+
   railRow(t, { a }) {
     return h_flex().flex_none().justify_center().child(h_flex().id(`bento-agent-${a.address}`).w(36).h(28).gap(3).rounded(6)
       .items_center().justify_center().when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
@@ -493,6 +533,10 @@ export default class BentInbox extends View {
       rows.push(...pinned.map(e => this.row(t, e, false)));
     }
     for (const g of groups) {
+      if (g.id === "idle" && this.pending.length) {
+        rows.push(this.header(t, "pending", "Pending", t.muted, this.pending.length, true, null));
+        rows.push(...this.pending.map(p => this.pendingRow(t, p)));
+      }
       if (!g.members.length) continue;
       const idle = g.id === "idle";
       const open = idle ? this.idleOpen : true;
@@ -517,7 +561,7 @@ export default class BentInbox extends View {
       }).mt(12));
       if (this.settledOpen) rows.push(...settled.map(e => this.row(t, e, true)));
     }
-    if (!ordered.length) {
+    if (!ordered.length && !this.pending.length) {
       rows.push(div().px(10).pt(10).text_size(12).text_color(t.dim)
         .child("Agents show up here once they report their status."));
     }

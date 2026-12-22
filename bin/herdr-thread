@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Queue a thread: an independent agent session in its own Herdr tab. Bento starts it once fewer than
+its "Max agents" (Settings > Look) are working; until then it's under Pending in the Inbox.
+
+usage: herdr-thread --name NAME [--folder DIR] [--branch BRANCH] [PROMPT]
+The prompt is read from stdin when left out. --branch starts it in that branch's worktree of the repo."""
+import argparse, json, os, re, sys, time
+from pathlib import Path
+
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+p.add_argument("--name", required=True, help="tab name")
+p.add_argument("--folder", default=".", help="where it works (default: here)")
+p.add_argument("--branch", help="work in this branch's worktree, made if missing (repos under ~/repos/<org>/<repo>)")
+p.add_argument("prompt", nargs="?")
+a = p.parse_args()
+
+prompt = (a.prompt if a.prompt is not None else "" if sys.stdin.isatty() else sys.stdin.read()).strip()
+if not prompt:
+    p.error("no prompt")
+folder = Path(os.path.abspath(os.path.expanduser(a.folder)))
+if not folder.is_dir():
+    p.error(f"no such folder: {folder}")
+if a.branch:
+    home = Path.home()
+    under = [folder.relative_to(home / r).parts for r in ("repos", "worktrees") if folder.is_relative_to(home / r)]
+    if not under or len(under[0]) < 2 or under[0][0] == "home":
+        p.error("--branch needs a folder in ~/repos/<org>/<repo>")
+
+queue = Path.home() / ".config/herdr-app/data/bento-inbox/pending"
+queue.mkdir(parents=True, exist_ok=True)
+slug = re.sub(r"[^a-z0-9]+", "-", a.name.lower()).strip("-")[:40]
+file = queue / f"{time.time_ns() // 1000}-{os.getpid()}-{slug}.json"
+part = file.with_suffix(".part")
+part.write_text(json.dumps({"name": a.name, "folder": str(folder), "branch": a.branch, "task": prompt}))
+part.rename(file)
+print(f"queued: {a.name}")

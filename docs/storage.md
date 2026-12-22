@@ -34,6 +34,7 @@ Every piece of state Bento keeps past a frame. Add a row here when you add one.
 
 ## Files in the app folder
 
+- `data/bento-inbox/pending/<µs>-<pid>-<name>.json`: queued threads, `{name, folder, branch, task, error?}`, written by `bin/herdr-thread` and deleted on start or cancel. Not tracked by git.
 - `data/bento-prs/grammars/`: built tree-sitter grammars (`<lang>-<rev>.so`) and downloaded `highlights.scm` files, reused across PRs. Delete a file to rebuild it. Not tracked by git.
 - `data/bento-prs/avatars/<login>.png`: GitHub avatars for the PR page, downloaded once and never refreshed (delete one to fetch it again). Not tracked by git.
 - `data/bento-prs/walkthroughs/<org>-<repo>-<number>-<ms>.{diff,json}`: PR walkthroughs and the labelled diffs they were written for, one pair per Generate. Generate deletes files not opened for 7 days. Not tracked by git.

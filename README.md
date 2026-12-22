@@ -6,6 +6,7 @@ A [Herdr App](https://herdr.dev) layout for running many Claude Code agents in p
 
 - **Inbox sidebar.** Agents grouped into Pinned, Needs you, Working and Idle, then folded Snoozed and Settled sections. Each row shows the agent's PR (`org/repo#N`) or its folder. Hover a row to open it in Zed, pin it, snooze it (next working day, or next Monday) or settle it. The header has a space picker and Clean up (settled tabs and idle shells).
 - **Settle puts Claude to sleep.** Settling an idle Claude Code session exits it, and opening it again resumes the conversation in the same folder. Settled tabs close after 24 hours.
+- **Threads and a max.** An agent (or you) queues sessions with `herdr-thread --name "fix login" --folder ~/repos/org/repo [--branch fix-login] "prompt"`. They wait under Pending in the Inbox and start, oldest first, while fewer than **Max agents** (Settings > Look, 4 by default) are working. Sessions you start yourself count but never wait. Hover a pending row to start it now or cancel it.
 - **Switcher.** With the sidebar hidden, `ctrl-tab` opens the Inbox as a modal: hold ctrl, tap tab, and release to switch.
 - **New session** (`ctrl-alt-n`). A prompt box (leave it empty to just open the agent) with an agent picker, a folder picker with recents and, for a repo under `~/repos`, an optional branch that starts Claude in a new worktree (`claude --worktree`).
 - **Panels** that replace the terminals while open:
@@ -37,7 +38,7 @@ Bento is built around one person's setup:
 
 - Repos at `~/repos/<org>/<repo>` and worktrees at `~/worktrees/<org>/<repo>/<branch>`. Sessions start in `~/repos/home` by default.
 - Claude Code with a WorktreeCreate hook that creates worktrees at that path (for New session's branch field).
-- `gh` (authenticated), `jq`, `python3`, `git` and [Zed](https://zed.dev) on `PATH`. `bin/wt-status` and `bin/wt-prune` must be on `PATH` for the Worktrees panel.
+- `gh` (authenticated), `jq`, `python3`, `git` and [Zed](https://zed.dev) on `PATH`. `bin/wt-status` and `bin/wt-prune` must be on `PATH` for the Worktrees panel, and `bin/herdr-thread` for agents to start threads.
 - Optional, for syntax colours in PR diffs: the [tree-sitter CLI](https://tree-sitter.github.io/tree-sitter/creating-parsers/1-getting-started.html) (e.g. `npm install -g tree-sitter-cli`) and a C compiler. Grammars are fetched and built on first use; languages from installed Zed extensions are picked up automatically, others come from `mods/bento-prs/languages.js`.
 
 ## Install

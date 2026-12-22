@@ -17,6 +17,7 @@ Left to right: a 268px sidebar, the work column, and a 0px invisible block (`ben
   - **Pinned:** foreground colour; no header unless there are pinned agents.
   - **Needs you:** `theme().blocked`. Agents with status blocked or done.
   - **Working:** `theme().working`.
+  - **Pending:** `theme().muted`. Queued threads that have no tab yet: name, then folder and branch (or, in `blocked`, why it couldn't start). Hovering shows Start now (`play`) and Cancel (`x`).
   - **Idle:** `theme().muted`.
   - **Snoozed:** folded by default.
   - **Settled:** dim; folded by default, 12px extra space above.
@@ -151,7 +152,7 @@ root (row)
 
 | Mod | What it does |
 |---|---|
-| `bento-inbox` | One mod with several roles, chosen by `props.part`: `inbox` (sidebar), `keys` (receives commands and runs timers), `session`, `cleanup` and `switcher` (dialogs), and `automations` (panel). Files: `main.js`, `session.js`, `automations.js`, `sleep.js`, `cleanup.js`, `util.js`. Commands: `settle`, `cleanup`, `zed`, `session`, `next`, `prev`, `zen`. |
+| `bento-inbox` | One mod with several roles, chosen by `props.part`: `inbox` (sidebar), `keys` (receives commands and runs timers), `session`, `cleanup` and `switcher` (dialogs), and `automations` (panel). Files: `main.js`, `session.js`, `automations.js`, `sleep.js`, `pending.js`, `cleanup.js`, `util.js`. Commands: `settle`, `cleanup`, `zed`, `session`, `next`, `prev`, `zen`. |
 | `bento-tabs` | A clone of `sheet-tabs` with no tab element, no overflow chips, no + button and no window buttons. `enabled = ["automations", "review", "worktrees", "usage"]`. Commands: `automations`, `prs`, `worktrees`, `usage`. Hides `main` while a panel shows. |
 | `bento-top` | The sidebar's top row. `sidebar.js` is copied from `sheet-side`. |
 | `bento-prs` | PRs. Files: `main.js` (the list), `preview.js` (loading), `page.js` (the page), `syntax.js` and `languages.js` (tree-sitter), `checkout.js` (Open in Zed), `avatars.js`, `walkthrough.js`, `hunks.js` and `check.py` (the Steps tab). |
@@ -187,6 +188,7 @@ root (row)
 | `tree-sitter` | highlighting |
 | `python3` | `probe.py` |
 | `wt-status`, `wt-prune` | the Worktrees panel (in `bin/`, linked onto `PATH`) |
+| `herdr-thread` | queues a thread for Pending (in `bin/`, linked onto `PATH`) |
 
 **Keys** (`keys.json`, section `layout:bento`):
 
