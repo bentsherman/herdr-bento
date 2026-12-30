@@ -15,7 +15,7 @@ Left to right: a 268px sidebar, the work column, and a 0px invisible block (`ben
   - Right: a 26px Clean up button with a `brush-cleaning` icon.
 - **Inbox list** (fills the rest, scrolls). Sections in this order:
   - **Pinned:** foreground colour; no header unless there are pinned agents.
-  - **Needs you:** `theme().blocked`. Agents with status blocked or done.
+  - **Needs you:** `theme().blocked`. Agents with status blocked or done, and idle ones whose snooze ran out.
   - **Working:** `theme().working`.
   - **Pending:** `theme().muted`. Queued threads that have no tab yet: name, then folder and branch (or, in `blocked`, why it couldn't start). Hovering shows Start now (`play`) and Cancel (`x`).
   - **Idle:** `theme().muted`.
@@ -26,7 +26,7 @@ Left to right: a 268px sidebar, the work column, and a 0px invisible block (`ben
 - **Agent row, 42px, rounded 7px:**
   - 15px program icon. For settled and snoozed rows it is at 60% opacity.
   - Two lines. First, the agent name at 13px: foreground, or muted when settled, snoozed, or idle and not focused. Second, at 11.5px, either the agent's PR as `repo#N` in `theme().accent` (plus a dim "merged", "closed" or "draft"), or its folder relative to `~/worktrees` or `~/repos` (else `~/…`), dim.
-  - Right side: the age since its last status change at 11px dim, or "until Mon 09:00" for a snoozed row.
+  - Right side: the age since its last status change at 11px dim, "until Mon 09:00" for a snoozed row, or "snoozed" for one whose snooze ran out.
   - A 14px status mark:
 
     | Status | Mark |
@@ -87,7 +87,7 @@ Left to right: a 268px sidebar, the work column, and a 0px invisible block (`ben
 
   A settled row shows "Unsettle" instead. A snoozed row shows a "Wake now" alarm icon, and clicking it also wakes it.
 - **Pinned** uses Herdr's `terminal.pin`; Pinned rows stay in the order they were pinned.
-- **Snooze** only hides. The agent wakes at its time, or as soon as it becomes blocked or done, is pinned, is settled, or goes away.
+- **Snooze** only hides. The agent wakes at its time, or as soon as it becomes blocked or done, is pinned, is settled, or goes away. An idle agent whose time ran out stays under Needs you until it is opened, starts working, or is pinned, settled or snoozed again; Wake now puts it straight back under Idle.
 - **Settle** (`ctrl-alt-s`, or the row button) settles the tab. If the agent is an idle or done Claude Code session, it also ends it with `/exit` after saving its session id, leaving the shell. Unsettling, or opening the tab, runs `claude --resume <id>` in that shell, keeping the original flags. Tabs settled and unchanged for 24 hours close on their own; the tab in view and a space's last tab never do.
 - **Clean up** (`ctrl-alt-r`, or the header button) offers to close settled tabs and shells idle at their prompt.
 

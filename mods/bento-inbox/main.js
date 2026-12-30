@@ -31,6 +31,8 @@ const SNOOZES = "bento-inbox.snoozes", PINS = "bento-inbox.pins";
 const SWITCH = "bento-inbox.switch";
 // Background sessions other mods want settled when they finish: [{ name (the tab's), file, at }].
 const AUTO_SETTLE = "bento-prs.settle", AUTO_SETTLE_MS = 3600000;
+// Agents whose snooze ran out (terminal address -> when), kept under Needs you until opened.
+const WOKEN = "bento-inbox.woken";
 const loadSnoozes = () => ({ ...(shared(SNOOZES) ?? {}) });
 const saveSnoozes = map => setShared(SNOOZES, map);
 const loadPins = () => [...(shared(PINS) ?? [])];
@@ -360,16 +362,26 @@ export default class BentInbox extends View {
     const order = (x, y) => (rank[x.a.status] - rank[y.a.status])
       || ((y.a.since ?? 0) - (x.a.since ?? 0)) || (y.a.seq - x.a.seq);
     // A snooze ends at its time, when the agent needs you, or when it is pinned, settled or gone.
-    const snoozes = loadSnoozes(), now = Date.now();
-    let changed = false;
+    const snoozes = loadSnoozes(), woken = { ...(shared(WOKEN) ?? {}) }, now = Date.now();
+    let changed = false, rewoken = false;
     const byAddress = new Map(list.map(e => [e.a.address, e]));
     for (const [address, at] of Object.entries(snoozes)) {
       const e = byAddress.get(address);
       if ((e || list.length) && (!e || at <= now || e.a.pinned || e.tab?.settled || e.a.status === "blocked" || e.a.status === "done")) {
+        if (e && at <= now) { woken[address] = now; rewoken = true; }
         delete snoozes[address];
         changed = true;
       }
     }
+    // Opening it, or anything that moves it elsewhere, ends that.
+    for (const address of Object.keys(woken)) {
+      const e = byAddress.get(address);
+      if ((e || list.length) && (!e || e.a.focused || e.a.pinned || e.tab?.settled || e.a.status !== "idle" || snoozes[address])) {
+        delete woken[address];
+        rewoken = true;
+      }
+    }
+    if (rewoken) setShared(WOKEN, woken);
     if (changed) saveSnoozes(snoozes);
     const live = list.filter(e => !e.tab?.settled && !e.a.pinned && !snoozes[e.a.address]);
     const pinned = list.filter(e => !e.tab?.settled && e.a.pinned);
@@ -380,7 +392,8 @@ export default class BentInbox extends View {
       const at = this.pinOrder(pinned);
       pinned.sort((x, y) => at.indexOf(x.a.address) - at.indexOf(y.a.address));
     }
-    const groups = SECTIONS.map(s => ({ ...s, members: live.filter(e => sectionOf(e.a.status) === s.id).sort(order) }));
+    const groups = SECTIONS.map(s => ({ ...s, members: live.filter(e => (woken[e.a.address] ? "needs" : sectionOf(e.a.status)) === s.id)
+      .map(e => ({ ...e, woke: Boolean(woken[e.a.address]) })).sort(order) }));
     const settled = [...list.filter(e => e.tab?.settled), ...sleepers()]
       .sort((x, y) => (y.tab.settled_at ?? 0) - (x.tab.settled_at ?? 0));
     return { pinned, groups, snoozed, settled };
@@ -453,7 +466,7 @@ export default class BentInbox extends View {
         .child(svg(`${ICONS}/chevron-${open ? "down" : "right"}.svg`).size(12).text_color(t.dim)));
   }
 
-  row(t, { a, tab, wake }, settled, pick) {
+  row(t, { a, tab, wake, woke }, settled, pick) {
     const hovered = !pick && (this.hovered === a.address || this.snoozeMenu === a.address);
     const name = agentName(a, tab);
     const done = fn => cx => { this.hovered = null; fn(cx); };
@@ -469,7 +482,7 @@ export default class BentInbox extends View {
         a.status !== "working" ? button(t, `bento-settle-${a.address}`, "Settle", "Put this tab away (ctrl-alt-s)", done(() => settle(a.tab))) : null,
       ].filter(Boolean);
     const pic = appIcon(a.program, 15, t);
-    const dimmed = settled || Boolean(wake) || (a.status === "idle" && !a.focused);
+    const dimmed = settled || Boolean(wake) || (a.status === "idle" && !a.focused && !woke);
     return h_flex().id(`bento-agent-${a.address}`).h(42).px(8).gap(8).flex_none().items_center().rounded(7)
       .when(pick ? pick.selected : a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
       .on_hover((over, cx) => {
@@ -484,7 +497,7 @@ export default class BentInbox extends View {
         .child(div().truncate().text_size(13).text_color(dimmed ? t.muted : t.foreground).child(name))
         .child(this.location(t, a)))
       .child(controls ? h_flex().flex_none().gap(4).items_center().children(controls)
-        : div().flex_none().text_size(11).text_color(t.dim).child(wake ? `until ${wakeLabel(wake)}` : age(a.since)))
+        : div().flex_none().text_size(11).text_color(t.dim).child(wake ? `until ${wakeLabel(wake)}` : woke ? "snoozed" : age(a.since)))
       .child(mark(t, a.status));
   }
 
